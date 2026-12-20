@@ -15,3 +15,5 @@
 *.ap_
 /app/src/test/snapshots/
 /app/libs/*.aar
+/app/src/main/assets/models/
+*.part
