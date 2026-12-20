@@ -35,6 +35,7 @@ fun OpenWhisperFlowShell(
     onOpenAccessibilitySettings: () -> Unit,
     onToggleKeepPrewarmed: (Boolean) -> Unit,
     onSelectOverlayMode: (OverlayPresentationMode) -> Unit = {},
+    onSilenceTimeoutChange: (Long) -> Unit = {},
     onRequestNotifications: () -> Unit = {},
     onOpenLiveUpdateSettings: () -> Unit = {},
     onSelectModelsSegment: (ModelsSegment) -> Unit,
@@ -119,6 +120,7 @@ fun OpenWhisperFlowShell(
                     onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                     onToggleKeepPrewarmed = onToggleKeepPrewarmed,
                     onSelectOverlayMode = onSelectOverlayMode,
+                    onSilenceTimeoutChange = onSilenceTimeoutChange,
                     onRequestNotifications = onRequestNotifications,
                     onOpenLiveUpdateSettings = onOpenLiveUpdateSettings,
                 )

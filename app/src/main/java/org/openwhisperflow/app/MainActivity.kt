@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onToggleKeepPrewarmed = vm::toggleKeepPrewarmed,
                     onSelectOverlayMode = vm::selectOverlayPresentationMode,
+                    onSilenceTimeoutChange = vm::setSilenceTimeoutMs,
                     onRequestNotifications = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

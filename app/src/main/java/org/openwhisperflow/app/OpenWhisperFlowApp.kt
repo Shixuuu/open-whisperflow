@@ -18,8 +18,11 @@ import org.openwhisperflow.app.asr.AudioCaptureController
 import org.openwhisperflow.app.asr.SherpaOnnxAsrEngine
 import org.openwhisperflow.app.autocorrect.AutocorrectModelCatalog
 import org.openwhisperflow.app.autocorrect.ContextualAutocorrectEngine
+import org.openwhisperflow.app.core.DEFAULT_SILENCE_TIMEOUT_MS
 import org.openwhisperflow.app.core.FloatRingBuffer
 import org.openwhisperflow.app.core.InstalledModelState
+import org.openwhisperflow.app.core.MAX_SILENCE_TIMEOUT_MS
+import org.openwhisperflow.app.core.MIN_SILENCE_TIMEOUT_MS
 import org.openwhisperflow.app.core.ModelRepository
 import org.openwhisperflow.app.core.OverlayPresentationMode
 import org.openwhisperflow.app.core.TextInjector
@@ -74,6 +77,9 @@ class AppContainer(context: Context) {
     private val _overlayPresentationMode = MutableStateFlow(readOverlayPresentationMode())
     val overlayPresentationMode: StateFlow<OverlayPresentationMode> = _overlayPresentationMode.asStateFlow()
 
+    private val _silenceTimeoutMs = MutableStateFlow(readSilenceTimeoutMs())
+    val silenceTimeoutMs: StateFlow<Long> = _silenceTimeoutMs.asStateFlow()
+
     val liveUpdateNotifier = LiveUpdateIslandNotifier(context = appContext)
 
     val dictationCoordinator: DictationCoordinator = DictationCoordinator(
@@ -90,6 +96,7 @@ class AppContainer(context: Context) {
     )
 
     init {
+        dictationCoordinator.setSilenceTimeoutMs(_silenceTimeoutMs.value)
         appScope.launch {
             modelRepository.loadCatalog()
             modelRepository.activeModelId.collect { activeId ->
@@ -187,11 +194,22 @@ class AppContainer(context: Context) {
         prefs.edit().putString(KEY_OVERLAY_PRESENTATION_MODE, mode.name).apply()
     }
 
+    fun setSilenceTimeoutMs(timeoutMs: Long) {
+        val clamped = timeoutMs.coerceIn(MIN_SILENCE_TIMEOUT_MS, MAX_SILENCE_TIMEOUT_MS)
+        _silenceTimeoutMs.value = clamped
+        prefs.edit().putLong(KEY_SILENCE_TIMEOUT_MS, clamped).apply()
+        dictationCoordinator.setSilenceTimeoutMs(clamped)
+    }
+
     private fun readOverlayPresentationMode(): OverlayPresentationMode {
         val raw = prefs.getString(KEY_OVERLAY_PRESENTATION_MODE, null)
         return OverlayPresentationMode.entries.firstOrNull { it.name == raw }
             ?: OverlayPresentationMode.FULL_SCREEN
     }
+
+    private fun readSilenceTimeoutMs(): Long =
+        prefs.getLong(KEY_SILENCE_TIMEOUT_MS, DEFAULT_SILENCE_TIMEOUT_MS)
+            .coerceIn(MIN_SILENCE_TIMEOUT_MS, MAX_SILENCE_TIMEOUT_MS)
 
     private fun readReducedMotion(context: Context): Boolean = try {
         Settings.Global.getFloat(
@@ -207,6 +225,7 @@ class AppContainer(context: Context) {
         private const val PREFS_NAME = "open_whisperflow_prefs"
         private const val KEY_KEEP_PREWARMED = "keep_prewarmed"
         private const val KEY_OVERLAY_PRESENTATION_MODE = "overlay_presentation_mode"
+        private const val KEY_SILENCE_TIMEOUT_MS = "silence_timeout_ms"
         const val COMPANION_AUTOCORRECT_DIR_NAME = "coedit-small-gec-int8"
     }
 }

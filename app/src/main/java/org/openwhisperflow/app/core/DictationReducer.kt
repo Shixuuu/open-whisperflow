@@ -27,6 +27,7 @@ sealed interface DictationEvent {
         val nowMs: Long,
     ) : DictationEvent
     data class SettleElapsed(val nowMs: Long) : DictationEvent
+    data class SetSilenceTimeout(val timeoutMs: Long) : DictationEvent
 }
 
 sealed interface DictationEffect {
@@ -70,6 +71,7 @@ object DictationReducer {
         is DictationEvent.FinalTranscriptReady -> handleFinalTranscriptReady(current, event)
         is DictationEvent.DeliveryFinished -> handleDeliveryFinished(current, event)
         is DictationEvent.SettleElapsed -> handleSettleElapsed(current, event)
+        is DictationEvent.SetSilenceTimeout -> handleSetSilenceTimeout(current, event)
     }
 
     private fun handleEngineWarmStarted(
@@ -94,13 +96,13 @@ object DictationReducer {
         val session = current.session
         return if (session is DictationState.Armed && session.captureReady) {
             ReduceResult(
-                state = DictationMachineState(
+                state = current.copy(
                     engine = nextEngine,
                     session = DictationState.Listening(
                         trigger = session.trigger,
                         startedAtMs = session.armedAtMs,
                         transcript = StreamingTranscript(),
-                        silence = SilenceCountdown(),
+                        silence = SilenceCountdown(timeoutMs = current.silenceTimeoutMs),
                     ),
                 ),
                 effects = listOf(DictationEffect.BeginAsrStream(drainBufferedAudio = true)),
@@ -199,7 +201,7 @@ object DictationReducer {
                         trigger = session.trigger,
                         startedAtMs = event.nowMs,
                         transcript = StreamingTranscript(),
-                        silence = SilenceCountdown(),
+                        silence = SilenceCountdown(timeoutMs = current.silenceTimeoutMs),
                     ),
                 ),
                 effects = listOf(DictationEffect.BeginAsrStream(drainBufferedAudio = true)),
@@ -491,6 +493,26 @@ object DictationReducer {
             effects = listOf(DictationEffect.HideOverlay),
         )
     }
+
+    private fun handleSetSilenceTimeout(
+        current: DictationMachineState,
+        event: DictationEvent.SetSilenceTimeout,
+    ): ReduceResult {
+        val clamped = event.timeoutMs.coerceIn(MIN_SILENCE_TIMEOUT_MS, MAX_SILENCE_TIMEOUT_MS)
+        val nextSession = when (val session = current.session) {
+            is DictationState.Listening -> session.copy(
+                silence = session.silence.copy(timeoutMs = clamped),
+            )
+            else -> session
+        }
+        return ReduceResult(
+            state = current.copy(
+                session = nextSession,
+                silenceTimeoutMs = clamped,
+            ),
+            effects = emptyList(),
+        )
+    }
 }
 
 class DictationStateMachine(
@@ -532,4 +554,7 @@ class DictationStateMachine(
 
     fun settleElapsed(): List<DictationEffect> =
         dispatch(DictationEvent.SettleElapsed(clock.nowMs()))
+
+    fun setSilenceTimeoutMs(timeoutMs: Long): List<DictationEffect> =
+        dispatch(DictationEvent.SetSilenceTimeout(timeoutMs))
 }

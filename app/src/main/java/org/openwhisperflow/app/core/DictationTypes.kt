@@ -2,6 +2,8 @@ package org.openwhisperflow.app.core
 
 const val AUDIO_SAMPLE_RATE_HZ = 16_000
 const val DEFAULT_SILENCE_TIMEOUT_MS = 5_000L
+const val MIN_SILENCE_TIMEOUT_MS = 1_000L
+const val MAX_SILENCE_TIMEOUT_MS = 10_000L
 const val SILENCE_CUE_THRESHOLD_MS = 1_000L
 const val EMPTY_SESSION_DISMISS_MS = 6_000L
 const val SETTLE_DISMISS_DELAY_MS = 450L
@@ -65,7 +67,7 @@ data class SilenceCountdown(
         get() = ((remainingMs + 999L) / 1_000L).toInt().coerceAtLeast(0)
 
     val shouldShowCue: Boolean
-        get() = armed && elapsedSilenceMs >= SILENCE_CUE_THRESHOLD_MS
+        get() = armed && elapsedSilenceMs >= minOf(SILENCE_CUE_THRESHOLD_MS, timeoutMs / 2L)
 }
 
 enum class TriggerSource {
@@ -146,6 +148,7 @@ sealed interface DictationState {
 data class DictationMachineState(
     val engine: EngineState = EngineState.Cold,
     val session: DictationState = DictationState.Idle,
+    val silenceTimeoutMs: Long = DEFAULT_SILENCE_TIMEOUT_MS,
 )
 
 data class OverlayUiState(

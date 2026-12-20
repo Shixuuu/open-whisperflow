@@ -414,6 +414,33 @@ class DictationReducerTest {
     }
 
     @Test
+    fun customSilenceTimeoutTriggersAutoSendAtConfiguredDuration() {
+        var now = 1_000L
+        val machine = DictationStateMachine(
+            initialState = prewarmedState(),
+            clock = MonotonicClock { now },
+        )
+        machine.setSilenceTimeoutMs(2_000L)
+        assertEquals(2_000L, machine.state.silenceTimeoutMs)
+
+        machine.trigger(TriggerSource.VOICE_ASSISTANT)
+        machine.captureReady()
+        now = 1_200L
+        machine.partialTranscript("custom timing")
+        now = 3_199L
+        machine.silenceTick()
+        assertTrue(machine.state.session is DictationState.Listening)
+
+        now = 3_200L
+        val effects = machine.silenceTick()
+        assertTrue(machine.state.session is DictationState.Finalizing)
+        assertEquals(
+            listOf(DictationEffect.StopAudioCapture, DictationEffect.FinalizeAsrStream),
+            effects,
+        )
+    }
+
+    @Test
     fun stateMachineUsesInjectableClockForEndToEndDictation() {
         var now = 10_000L
         val machine = DictationStateMachine(

@@ -1,5 +1,8 @@
 package org.openwhisperflow.app.ui.app
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,8 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,19 +23,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.rounded.ArrowForward
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +50,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToLong
+import org.openwhisperflow.app.core.MAX_SILENCE_TIMEOUT_MS
+import org.openwhisperflow.app.core.MIN_SILENCE_TIMEOUT_MS
 import org.openwhisperflow.app.core.OverlayPresentationMode
+import org.openwhisperflow.app.ui.theme.UmberEaseOut
 import org.openwhisperflow.app.ui.theme.WhisperFlowTheme
 
 @Composable
@@ -62,6 +69,7 @@ fun HomeScreen(
     onOpenAccessibilitySettings: () -> Unit,
     onToggleKeepPrewarmed: (Boolean) -> Unit,
     onSelectOverlayMode: (OverlayPresentationMode) -> Unit = {},
+    onSilenceTimeoutChange: (Long) -> Unit = {},
     onRequestNotifications: () -> Unit = {},
     onOpenLiveUpdateSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -75,136 +83,102 @@ fun HomeScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp),
     ) {
-        Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "WhisperFlow",
-                style = typography.screenTitle,
-                color = colors.textPrimary,
-            )
-            EngineStatusPill(state.activeModelStatus)
-        }
-
-        Spacer(Modifier.height(24.dp))
-        SectionHeader(title = "Active Model")
-        Spacer(Modifier.height(8.dp))
-        ActiveModelCard(
-            state = state,
-            onDownload = onDownloadActiveModel,
-            onCancelDownload = onCancelDownload,
-            onChangeModel = onChangeModel,
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "WhisperFlow",
+            style = typography.screenTitle,
+            color = colors.textPrimary,
         )
 
-        Spacer(Modifier.height(16.dp))
-        PrimaryPillButton(
-            text = "Try Dictation Overlay",
-            onClick = onTryOverlay,
-            modifier = Modifier.fillMaxWidth(),
-            height = 46.dp,
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.GraphicEq,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+        Spacer(Modifier.height(22.dp))
+        UmberReveal(delayMs = 0) {
+            ActiveModelCard(
+                state = state,
+                onDownload = onDownloadActiveModel,
+                onCancelDownload = onCancelDownload,
+                onChangeModel = onChangeModel,
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        UmberReveal(delayMs = 40) {
+            PrimaryPillButton(
+                text = "Try Overlay",
+                onClick = onTryOverlay,
+                modifier = Modifier.fillMaxWidth(),
+                height = 46.dp,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.GraphicEq,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+            )
+        }
+
+        Spacer(Modifier.height(22.dp))
+        UmberReveal(delayMs = 80) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OverlayStyleCard(
+                    selectedMode = state.overlayPresentationMode,
+                    notificationsReady = state.notificationsReady,
+                    liveUpdatesPromoted = state.liveUpdatesPromoted,
+                    promotionSupported = state.isLiveUpdatesPromotionSupported,
+                    onSelectMode = onSelectOverlayMode,
+                    onRequestNotifications = onRequestNotifications,
+                    onOpenLiveUpdateSettings = onOpenLiveUpdateSettings,
                 )
-            },
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Long-press power button anytime to dictate.",
-            style = typography.meta,
-            color = colors.textSecondary,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
 
-        Spacer(Modifier.height(24.dp))
-        SectionHeader(title = "Overlay Style")
-        Spacer(Modifier.height(8.dp))
-        OverlayStyleCard(
-            selectedMode = state.overlayPresentationMode,
-            notificationsReady = state.notificationsReady,
-            liveUpdatesPromoted = state.liveUpdatesPromoted,
-            promotionSupported = state.isLiveUpdatesPromotionSupported,
-            onSelectMode = onSelectOverlayMode,
-            onRequestNotifications = onRequestNotifications,
-            onOpenLiveUpdateSettings = onOpenLiveUpdateSettings,
-        )
+                SilenceTimingCard(
+                    silenceTimeoutMs = state.silenceTimeoutMs,
+                    onSilenceTimeoutChange = onSilenceTimeoutChange,
+                )
+            }
+        }
 
-        Spacer(Modifier.height(28.dp))
-        SectionHeader(title = "System Setup")
-        Spacer(Modifier.height(8.dp))
-        HairlineCard(contentPadding = PaddingValues(0.dp)) {
-            SetupRow(
-                title = "Microphone access",
-                subtitle = if (state.microphoneReady) "Granted" else "Required to capture speech",
-                ready = state.microphoneReady,
-                actionLabel = if (state.microphoneReady) "Ready" else "Allow",
-                onClick = onRequestMicrophone,
-            )
-            HorizontalDivider(thickness = 1.dp, color = colors.border)
-            SetupRow(
-                title = "Power Button Trigger",
-                subtitle = if (state.assistantReady) "Default Digital Assistant" else "Set as Default Digital Assistant",
-                ready = state.assistantReady,
-                actionLabel = if (state.assistantReady) "Default" else "Set up",
-                onClick = onOpenAssistantSettings,
-            )
-            HorizontalDivider(thickness = 1.dp, color = colors.border)
-            SetupRow(
-                title = "Text Injection",
-                subtitle = if (state.accessibilityReady) "Accessibility Service enabled" else "Enable Accessibility Service",
-                ready = state.accessibilityReady,
-                actionLabel = if (state.accessibilityReady) "Enabled" else "Enable",
-                onClick = onOpenAccessibilitySettings,
+        Spacer(Modifier.height(22.dp))
+        UmberReveal(delayMs = 120) {
+            Column {
+                SectionHeader(title = "Setup")
+                Spacer(Modifier.height(8.dp))
+                HairlineCard(contentPadding = PaddingValues(0.dp)) {
+                    SetupRow(
+                        title = "Microphone",
+                        ready = state.microphoneReady,
+                        actionLabel = "Allow",
+                        onClick = onRequestMicrophone,
+                    )
+                    HorizontalDivider(thickness = 1.dp, color = colors.border)
+                    SetupRow(
+                        title = "Power Button",
+                        ready = state.assistantReady,
+                        actionLabel = "Set",
+                        onClick = onOpenAssistantSettings,
+                    )
+                    HorizontalDivider(thickness = 1.dp, color = colors.border)
+                    SetupRow(
+                        title = "Accessibility",
+                        ready = state.accessibilityReady,
+                        actionLabel = "Enable",
+                        onClick = onOpenAccessibilitySettings,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        UmberReveal(delayMs = 160) {
+            KeepPrewarmedRow(
+                checked = state.keepPrewarmed,
+                onCheckedChange = onToggleKeepPrewarmed,
             )
         }
 
-        Spacer(Modifier.height(16.dp))
-        KeepPrewarmedRow(
-            checked = state.keepPrewarmed,
-            onCheckedChange = onToggleKeepPrewarmed,
-        )
-
         Spacer(Modifier.height(28.dp))
-        Text(
-            text = "Open source · Local only · Zero audio leaves device.",
-            style = typography.meta,
-            color = colors.textTertiary,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
-        Spacer(Modifier.height(24.dp))
     }
 }
 
-@Composable
-private fun EngineStatusPill(status: ActiveModelStatus) {
-    val colors = WhisperFlowTheme.colors
-    val (dotColor, label) = when (status) {
-        ActiveModelStatus.PREWARMED -> colors.success to "Pre-warmed"
-        ActiveModelStatus.WARMING -> colors.accent to "Warming…"
-        ActiveModelStatus.READY_IDLE -> colors.success to "Ready"
-        ActiveModelStatus.DOWNLOADING -> colors.accent to "Downloading"
-        ActiveModelStatus.NOT_DOWNLOADED -> colors.warning to "Not downloaded"
-        ActiveModelStatus.FAILED -> colors.danger to "Error"
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        StatusDot(color = dotColor)
-        Text(
-            text = label,
-            style = WhisperFlowTheme.typography.meta,
-            color = colors.textSecondary,
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActiveModelCard(
     state: HomeUiState,
@@ -214,89 +188,64 @@ private fun ActiveModelCard(
 ) {
     val colors = WhisperFlowTheme.colors
     val typography = WhisperFlowTheme.typography
+    val brand = inferModelBrand(state.activeModelName, state.activeModelKind)
+    val shortName = shortModelName(state.activeModelName, state.activeModelKind)
 
     HairlineCard(
+        modifier = Modifier.animateContentSize(tween(240, easing = UmberEaseOut)),
         borderColor = if (state.activeModelStatus == ActiveModelStatus.PREWARMED) {
             colors.borderStrong
         } else {
             colors.border
         },
+        contentPadding = PaddingValues(14.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onChangeModel),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            ModelBrandLogo(brand = brand, size = 34.dp)
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = state.activeModelName,
+                    text = shortName,
                     style = typography.cardTitle,
                     color = colors.textPrimary,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    MonoBadge(
-                        text = formatQuantLabel(state.activeModelQuant),
-                        highlighted = true,
-                    )
-                    MonoBadge(text = formatByteSize(state.activeModelSizeBytes))
-                    MonoBadge(
-                        text = if (state.activeModelLanguageCount == 1) {
-                            "EN"
-                        } else {
-                            "${state.activeModelLanguageCount} langs"
-                        },
-                    )
-                    if (state.activeModelStreaming) {
-                        MonoBadge(text = "Streaming")
-                    }
-                    if (state.activeModelIsDefault) {
-                        MonoBadge(text = "Default")
-                    }
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Row(
-                modifier = Modifier
-                    .clickable(onClick = onChangeModel)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Change",
-                    style = typography.meta,
+                    text = "${formatQuantLabel(state.activeModelQuant)} · ${formatByteSize(state.activeModelSizeBytes)}",
+                    style = typography.monoMeta,
                     color = colors.textSecondary,
-                )
-                Icon(
-                    imageVector = Icons.Rounded.ArrowForward,
-                    contentDescription = "Change model",
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(13.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.width(10.dp))
+            ModelActiveIndicator(status = state.activeModelStatus)
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = "Models",
+                tint = colors.textTertiary,
+                modifier = Modifier.size(15.dp),
+            )
         }
 
         when (state.activeModelStatus) {
             ActiveModelStatus.NOT_DOWNLOADED -> {
-                Spacer(Modifier.height(14.dp))
-                HorizontalDivider(thickness = 1.dp, color = colors.border)
                 Spacer(Modifier.height(12.dp))
+                HorizontalDivider(thickness = 1.dp, color = colors.border)
+                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "Not downloaded yet",
-                        style = typography.meta,
-                        color = colors.textSecondary,
-                    )
                     SecondaryPillButton(
                         text = "Download",
                         onClick = onDownload,
@@ -307,7 +256,7 @@ private fun ActiveModelCard(
                                 imageVector = Icons.Outlined.Download,
                                 contentDescription = null,
                                 tint = colors.accent,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(15.dp),
                             )
                         },
                     )
@@ -315,7 +264,7 @@ private fun ActiveModelCard(
             }
 
             ActiveModelStatus.DOWNLOADING -> {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -333,42 +282,20 @@ private fun ActiveModelCard(
                     }
                     IconButton(
                         onClick = onCancelDownload,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(30.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = "Cancel download",
                             tint = colors.textSecondary,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(15.dp),
                         )
                     }
                 }
             }
 
-            ActiveModelStatus.WARMING -> {
-                Spacer(Modifier.height(14.dp))
-                HorizontalDivider(thickness = 1.dp, color = colors.border)
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(12.dp),
-                        strokeWidth = 1.5.dp,
-                        color = colors.accent,
-                        trackColor = colors.surfaceSubtle,
-                    )
-                    Text(
-                        text = "Warming model in memory…",
-                        style = typography.meta,
-                        color = colors.textSecondary,
-                    )
-                }
-            }
-
             ActiveModelStatus.FAILED -> {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 HorizontalDivider(thickness = 1.dp, color = colors.border)
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -377,7 +304,7 @@ private fun ActiveModelCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = state.engineError ?: "Failed to load model",
+                        text = state.engineError ?: "Failed to load",
                         style = typography.meta,
                         color = colors.danger,
                         modifier = Modifier.weight(1f),
@@ -394,43 +321,69 @@ private fun ActiveModelCard(
                 }
             }
 
-            ActiveModelStatus.PREWARMED -> {
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    StatusDot(color = colors.success, size = 6.dp)
-                    Text(
-                        text = "Pre-warmed in RAM · instant trigger",
-                        style = typography.meta,
-                        color = colors.success,
-                    )
-                }
-            }
-
-            ActiveModelStatus.READY_IDLE -> {
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    StatusDot(color = colors.success, size = 6.dp)
-                    Text(
-                        text = "Downloaded · ready to warm",
-                        style = typography.meta,
-                        color = colors.textSecondary,
-                    )
-                }
-            }
+            ActiveModelStatus.PREWARMED,
+            ActiveModelStatus.WARMING,
+            ActiveModelStatus.READY_IDLE,
+            -> Unit
         }
+    }
+}
+
+@Composable
+private fun SilenceTimingCard(
+    silenceTimeoutMs: Long,
+    onSilenceTimeoutChange: (Long) -> Unit,
+) {
+    val colors = WhisperFlowTheme.colors
+    val typography = WhisperFlowTheme.typography
+    val clamped = silenceTimeoutMs.coerceIn(MIN_SILENCE_TIMEOUT_MS, MAX_SILENCE_TIMEOUT_MS)
+    val secondsFloat = clamped / 1_000f
+
+    HairlineCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Auto-send silence",
+                style = typography.cardTitle,
+                color = colors.textPrimary,
+            )
+            Text(
+                text = formatSilenceSeconds(clamped),
+                style = typography.monoMeta,
+                color = colors.accent,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Slider(
+            value = secondsFloat,
+            onValueChange = { raw ->
+                val snappedHalfSec = (raw * 2f).roundToLong() * 500L
+                onSilenceTimeoutChange(
+                    snappedHalfSec.coerceIn(MIN_SILENCE_TIMEOUT_MS, MAX_SILENCE_TIMEOUT_MS),
+                )
+            },
+            valueRange = (MIN_SILENCE_TIMEOUT_MS / 1_000f)..(MAX_SILENCE_TIMEOUT_MS / 1_000f),
+            steps = 17,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = "Auto-send silence timing" },
+            colors = SliderDefaults.colors(
+                thumbColor = colors.accent,
+                activeTrackColor = colors.accent,
+                inactiveTrackColor = colors.borderStrong,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+            ),
+        )
     }
 }
 
 @Composable
 private fun SetupRow(
     title: String,
-    subtitle: String,
     ready: Boolean,
     actionLabel: String,
     onClick: () -> Unit,
@@ -446,34 +399,25 @@ private fun SetupRow(
     ) {
         StatusDot(color = if (ready) colors.success else colors.warning)
         Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = typography.cardTitle,
-                color = colors.textPrimary,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = typography.meta,
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(
-                text = actionLabel,
-                style = typography.meta,
-                color = if (ready) colors.success else colors.accent,
-            )
-            if (!ready) {
+        Text(
+            text = title,
+            style = typography.cardTitle,
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        if (!ready) {
+            Spacer(Modifier.width(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = typography.meta,
+                    color = colors.accent,
+                )
                 Icon(
-                    imageVector = Icons.Rounded.ArrowForward,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
                     tint = colors.accent,
                     modifier = Modifier.size(13.dp),
@@ -495,11 +439,6 @@ private fun OverlayStyleCard(
 ) {
     val colors = WhisperFlowTheme.colors
     val typography = WhisperFlowTheme.typography
-    val subtitle = when (selectedMode) {
-        OverlayPresentationMode.FULL_SCREEN -> "Liquid blue edge wave"
-        OverlayPresentationMode.DYNAMIC_ISLAND ->
-            "Astryx pill + native Android 16 / OriginOS Live Updates"
-    }
     val needsNotificationPermission =
         selectedMode == OverlayPresentationMode.DYNAMIC_ISLAND && !notificationsReady
     val needsPromotionSettings =
@@ -508,7 +447,10 @@ private fun OverlayStyleCard(
             promotionSupported &&
             !liveUpdatesPromoted
 
-    HairlineCard(contentPadding = PaddingValues(14.dp)) {
+    HairlineCard(
+        modifier = Modifier.animateContentSize(tween(220, easing = UmberEaseOut)),
+        contentPadding = PaddingValues(12.dp),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -531,23 +473,11 @@ private fun OverlayStyleCard(
                 modifier = Modifier.weight(1f),
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = subtitle,
-            style = typography.meta,
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
         if (needsNotificationPermission || needsPromotionSettings) {
             Spacer(Modifier.height(10.dp))
             HorizontalDivider(thickness = 1.dp, color = colors.border)
             Spacer(Modifier.height(10.dp))
-            val actionTitle = if (needsNotificationPermission) {
-                "Enable notifications for Live Updates"
-            } else {
-                "Allow Live Updates in Android settings"
-            }
+            val actionTitle = if (needsNotificationPermission) "Notifications" else "Live Updates"
             val actionLabel = if (needsNotificationPermission) "Allow" else "Enable"
             val onAction = if (needsNotificationPermission) {
                 onRequestNotifications
@@ -558,7 +488,7 @@ private fun OverlayStyleCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onAction)
-                    .padding(vertical = 2.dp),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StatusDot(color = colors.warning, size = 6.dp)
@@ -568,10 +498,7 @@ private fun OverlayStyleCard(
                     style = typography.meta,
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.width(8.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -582,7 +509,7 @@ private fun OverlayStyleCard(
                         color = colors.accent,
                     )
                     Icon(
-                        imageVector = Icons.Rounded.ArrowForward,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier.size(13.dp),
@@ -602,12 +529,25 @@ private fun OverlayModeSegment(
 ) {
     val colors = WhisperFlowTheme.colors
     val shape = RoundedCornerShape(6.dp)
-    val bg = when {
-        selected && colors.isDark -> colors.surfaceHover
-        selected -> colors.canvas
-        else -> Color.Transparent
-    }
-    val stroke = if (selected) colors.borderStrong else Color.Transparent
+    val bg by animateColorAsState(
+        targetValue = when {
+            selected && colors.isDark -> colors.surfaceHover
+            selected -> colors.canvas
+            else -> Color.Transparent
+        },
+        animationSpec = tween(180, easing = UmberEaseOut),
+        label = "segmentBg",
+    )
+    val stroke by animateColorAsState(
+        targetValue = if (selected) colors.borderStrong else Color.Transparent,
+        animationSpec = tween(180, easing = UmberEaseOut),
+        label = "segmentStroke",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) colors.textPrimary else colors.textSecondary,
+        animationSpec = tween(180, easing = UmberEaseOut),
+        label = "segmentText",
+    )
     Box(
         modifier = modifier
             .height(34.dp)
@@ -630,7 +570,7 @@ private fun OverlayModeSegment(
             } else {
                 WhisperFlowTheme.typography.body
             },
-            color = if (selected) colors.textPrimary else colors.textSecondary,
+            color = textColor,
             maxLines = 1,
             softWrap = false,
         )
@@ -645,7 +585,7 @@ private fun KeepPrewarmedRow(
     val colors = WhisperFlowTheme.colors
     val typography = WhisperFlowTheme.typography
     HairlineCard(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(
             modifier = Modifier
@@ -653,20 +593,12 @@ private fun KeepPrewarmedRow(
                 .clickable { onCheckedChange(!checked) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Keep Model Pre-warmed",
-                    style = typography.cardTitle,
-                    color = colors.textPrimary,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "Eliminates cold start when pressing power button",
-                    style = typography.meta,
-                    color = colors.textSecondary,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
+            Text(
+                text = "Keep pre-warmed",
+                style = typography.cardTitle,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,

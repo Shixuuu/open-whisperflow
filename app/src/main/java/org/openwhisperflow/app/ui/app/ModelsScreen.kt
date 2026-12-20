@@ -258,7 +258,6 @@ private fun CuratedList(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CuratedModelCard(
     item: ModelRowItem,
@@ -270,11 +269,9 @@ private fun CuratedModelCard(
     val colors = WhisperFlowTheme.colors
     val typography = WhisperFlowTheme.typography
     val spec = item.spec
-    val borderColor = when {
-        item.isActive -> colors.accent.copy(alpha = 0.55f)
-        spec.recommended -> colors.borderStrong
-        else -> colors.border
-    }
+    val brand = inferModelBrand(spec.displayName, spec.engineKind)
+    val shortName = shortModelName(spec.displayName, spec.engineKind)
+    val borderColor = if (item.isActive) colors.borderStrong else colors.border
 
     HairlineCard(
         borderColor = borderColor,
@@ -282,101 +279,68 @@ private fun CuratedModelCard(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            ModelBrandLogo(brand = brand, size = 32.dp)
+
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (item.isActive) {
-                        StatusDot(color = if (item.isPrewarmed) colors.success else colors.accent, size = 6.dp)
-                    }
-                    Text(
-                        text = spec.displayName,
-                        style = typography.cardTitle,
-                        color = colors.textPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (spec.tagline.isNotBlank()) {
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = spec.tagline,
-                        style = typography.meta,
-                        color = colors.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    MonoBadge(
-                        text = formatQuantLabel(spec.quantization),
-                        highlighted = spec.recommended,
-                    )
-                    MonoBadge(text = formatByteSize(spec.totalSizeBytes))
-                    MonoBadge(
-                        text = if (spec.streaming) {
-                            "Streaming"
-                        } else if (spec.languages.size == 1) {
-                            spec.languages.first().uppercase()
-                        } else {
-                            "${spec.languages.size} langs"
-                        },
-                    )
-                    if (spec.recommended) {
-                        MonoBadge(text = "Default", highlighted = true)
-                    }
-                }
+                Text(
+                    text = shortName,
+                    style = typography.cardTitle,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "${formatQuantLabel(spec.quantization)} · ${formatByteSize(spec.totalSizeBytes)}",
+                    style = typography.monoMeta,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
-            when (val installed = item.installedState) {
+            when (item.installedState) {
                 is InstalledModelState.NotInstalled -> {
-                    if (spec.recommended) {
-                        PrimaryPillButton(
-                            text = "Download",
-                            onClick = onDownload,
-                            height = 34.dp,
-                        )
-                    } else {
-                        SecondaryPillButton(
-                            text = "Download",
-                            onClick = onDownload,
-                            height = 34.dp,
-                        )
-                    }
+                    SecondaryPillButton(
+                        text = "Download",
+                        onClick = onDownload,
+                        height = 32.dp,
+                        contentColor = if (spec.recommended) colors.accent else colors.textPrimary,
+                        borderColor = if (spec.recommended) colors.accent.copy(alpha = 0.5f) else colors.borderStrong,
+                    )
                 }
 
                 is InstalledModelState.Ready -> {
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (item.isActive) {
-                            MonoBadge(text = "Active", highlighted = true)
+                            ModelActiveIndicator(
+                                status = if (item.isPrewarmed) {
+                                    ActiveModelStatus.PREWARMED
+                                } else {
+                                    ActiveModelStatus.READY_IDLE
+                                },
+                            )
                         } else {
                             SecondaryPillButton(
                                 text = "Use",
                                 onClick = onActivate,
-                                height = 32.dp,
+                                height = 30.dp,
                                 contentColor = colors.accent,
                                 borderColor = colors.accent.copy(alpha = 0.45f),
                             )
-                        }
-                        if (!item.isActive) {
                             IconButton(
                                 onClick = onRemove,
                                 modifier = Modifier.size(28.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = "Remove ${spec.displayName}",
+                                    contentDescription = "Remove $shortName",
                                     tint = colors.textTertiary,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -389,7 +353,7 @@ private fun CuratedModelCard(
                     SecondaryPillButton(
                         text = "Retry",
                         onClick = onDownload,
-                        height = 32.dp,
+                        height = 30.dp,
                         contentColor = colors.danger,
                         borderColor = colors.danger.copy(alpha = 0.45f),
                     )
@@ -400,7 +364,7 @@ private fun CuratedModelCard(
                 -> {
                     IconButton(
                         onClick = onCancelDownload,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(30.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
@@ -693,7 +657,6 @@ private fun HfSearchBar(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HfRepoCard(
     repo: HfRepoItem,
@@ -703,50 +666,43 @@ private fun HfRepoCard(
 ) {
     val colors = WhisperFlowTheme.colors
     val typography = WhisperFlowTheme.typography
+    val brand = inferModelBrand(repo.repoId)
+    val metaLine = buildList {
+        if (repo.isOnnxCompatible) {
+            add(formatQuantLabel(repo.quantization))
+        }
+        if (repo.totalSizeBytes != null && repo.totalSizeBytes > 0L) {
+            add(formatByteSize(repo.totalSizeBytes))
+        }
+        if (!repo.isOnnxCompatible) {
+            add(repo.unsupportedReason ?: "Unsupported")
+        }
+    }.joinToString(" · ")
 
     HairlineCard(contentPadding = PaddingValues(14.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            ModelBrandLogo(brand = brand, size = 32.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = repo.displayName,
+                    text = shortModelName(repo.displayName),
                     style = typography.cardTitle,
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = repo.repoId,
-                    style = typography.monoMeta,
-                    color = colors.textTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (repo.isOnnxCompatible) {
-                        MonoBadge(
-                            text = formatQuantLabel(repo.quantization),
-                            highlighted = true,
-                        )
-                    }
-                    if (repo.totalSizeBytes != null && repo.totalSizeBytes > 0L) {
-                        MonoBadge(text = formatByteSize(repo.totalSizeBytes))
-                    }
-                    MonoBadge(text = "${formatDownloads(repo.downloads)} dl")
-                    if (!repo.isOnnxCompatible) {
-                        MonoBadge(
-                            text = repo.unsupportedReason ?: "Unsupported in v1",
-                            toneColor = colors.textTertiary,
-                        )
-                    }
+                if (metaLine.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = metaLine,
+                        style = typography.monoMeta,
+                        color = if (repo.isOnnxCompatible) colors.textSecondary else colors.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
@@ -755,23 +711,16 @@ private fun HfRepoCard(
                     is InstalledModelState.NotInstalled -> SecondaryPillButton(
                         text = "Get",
                         onClick = onDownload,
-                        height = 32.dp,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Download,
-                                contentDescription = "Download ${repo.displayName}",
-                                modifier = Modifier.size(14.dp),
-                            )
-                        },
+                        height = 30.dp,
                     )
 
                     is InstalledModelState.Ready -> if (repo.isActive) {
-                        MonoBadge(text = "Active", highlighted = true)
+                        ModelActiveIndicator(status = ActiveModelStatus.PREWARMED)
                     } else {
                         SecondaryPillButton(
                             text = "Use",
                             onClick = onActivate,
-                            height = 32.dp,
+                            height = 30.dp,
                             contentColor = colors.accent,
                             borderColor = colors.accent.copy(alpha = 0.45f),
                         )
@@ -781,7 +730,7 @@ private fun HfRepoCard(
                     is InstalledModelState.Extracting,
                     -> IconButton(
                         onClick = onCancelDownload,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(30.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
@@ -794,7 +743,7 @@ private fun HfRepoCard(
                     is InstalledModelState.Failed -> SecondaryPillButton(
                         text = "Retry",
                         onClick = onDownload,
-                        height = 32.dp,
+                        height = 30.dp,
                         contentColor = colors.danger,
                         borderColor = colors.danger.copy(alpha = 0.45f),
                     )

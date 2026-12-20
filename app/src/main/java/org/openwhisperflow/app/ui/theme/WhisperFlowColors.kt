@@ -1,7 +1,11 @@
 package org.openwhisperflow.app.ui.theme
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+
+val UmberEaseOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+val UmberEaseStandard = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 
 @Immutable
 data class WhisperFlowColors(
@@ -26,37 +30,37 @@ data class WhisperFlowColors(
 val LightWhisperFlowColors = WhisperFlowColors(
     isDark = false,
     canvas = Color(0xFFFFFFFF),
-    surface = Color(0xFFFBFBFB),
-    surfaceSubtle = Color(0xFFF6F7F9),
-    surfaceHover = Color(0xFFEFEFED),
-    border = Color(0x2637352F),
-    borderStrong = Color(0x4037352F),
-    textPrimary = Color(0xFF373530),
-    textSecondary = Color(0xFF787774),
-    textTertiary = Color(0xFF9B9A97),
-    accent = Color(0xFF2383E2),
-    accentSubtle = Color(0x1F2383E2),
+    surface = Color(0xFFF6F5F4),
+    surfaceSubtle = Color(0xFFF0EDED),
+    surfaceHover = Color(0xFFE6E1DA),
+    border = Color(0xFFE6E1DA),
+    borderStrong = Color(0xFFD3CCC2),
+    textPrimary = Color(0xFF14110E),
+    textSecondary = Color(0xFF615D59),
+    textTertiary = Color(0xFF8A847A),
+    accent = Color(0xFFB04F14),
+    accentSubtle = Color(0xFFFDF4ED),
     onAccent = Color(0xFFFFFFFF),
-    success = Color(0xFF0F7B6C),
-    warning = Color(0xFFD9730D),
-    danger = Color(0xFFE03E3E),
+    success = Color(0xFF1AAE39),
+    warning = Color(0xFFB34D00),
+    danger = Color(0xFFD92D20),
 )
 
 val DarkWhisperFlowColors = WhisperFlowColors(
     isDark = true,
-    canvas = Color(0xFF191919),
-    surface = Color(0xFF202020),
-    surfaceSubtle = Color(0xFF262626),
-    surfaceHover = Color(0xFF2F2F2F),
-    border = Color(0xFF373737),
-    borderStrong = Color(0xFF4A4A4A),
-    textPrimary = Color(0xFFE6E6E6),
-    textSecondary = Color(0xFF9B9B9B),
-    textTertiary = Color(0xFF6E6E6E),
-    accent = Color(0xFF3B82F6),
-    accentSubtle = Color(0x293B82F6),
-    onAccent = Color(0xFFFFFFFF),
-    success = Color(0xFF4DAB9A),
-    warning = Color(0xFFE9A04A),
-    danger = Color(0xFFEB5757),
+    canvas = Color(0xFF0C0B0A),
+    surface = Color(0xFF151412),
+    surfaceSubtle = Color(0xFF1C1A17),
+    surfaceHover = Color(0xFF26231F),
+    border = Color(0xFF26231F),
+    borderStrong = Color(0xFF37332D),
+    textPrimary = Color(0xFFEFECE6),
+    textSecondary = Color(0xFF9C968C),
+    textTertiary = Color(0xFF8A847A),
+    accent = Color(0xFFF09A5E),
+    accentSubtle = Color(0xFF2A1A12),
+    onAccent = Color(0xFF1A0F08),
+    success = Color(0xFF4EC96A),
+    warning = Color(0xFFFF9F45),
+    danger = Color(0xFFF4796C),
 )

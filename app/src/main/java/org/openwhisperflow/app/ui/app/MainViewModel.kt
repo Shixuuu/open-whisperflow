@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.openwhisperflow.app.AppContainer
 import org.openwhisperflow.app.appContainer
+import org.openwhisperflow.app.core.DEFAULT_SILENCE_TIMEOUT_MS
+import org.openwhisperflow.app.core.EngineKind
 import org.openwhisperflow.app.core.EngineState
 import org.openwhisperflow.app.core.InstalledModelState
 import org.openwhisperflow.app.core.ModelId
@@ -87,6 +89,8 @@ class MainViewModel(
                 )
             }.combine(appContainer.overlayPresentationMode) { snapshot, mode ->
                 snapshot.copy(overlayPresentationMode = mode)
+            }.combine(appContainer.silenceTimeoutMs) { snapshot, timeoutMs ->
+                snapshot.copy(silenceTimeoutMs = timeoutMs)
             }.combine(_setupStatus) { snapshot, setup ->
                 snapshot to setup
             }.collect { (snapshot, setup) ->
@@ -140,6 +144,7 @@ class MainViewModel(
         _homeState.value = HomeUiState(
             activeModelId = targetSpec?.id,
             activeModelName = targetSpec?.displayName ?: "Cohere Transcribe 2.0 Nano (int8)",
+            activeModelKind = targetSpec?.engineKind ?: EngineKind.OFFLINE_COHERE,
             activeModelQuant = targetSpec?.quantization ?: Quantization.INT8,
             activeModelSizeBytes = targetSpec?.totalSizeBytes ?: 954_701_982L,
             activeModelLanguageCount = targetSpec?.languages?.size ?: 14,
@@ -154,6 +159,7 @@ class MainViewModel(
             accessibilityReady = setup.isAccessibilityEnabled,
             keepPrewarmed = snapshot.keepPrewarmed,
             overlayPresentationMode = snapshot.overlayPresentationMode,
+            silenceTimeoutMs = snapshot.silenceTimeoutMs,
             notificationsReady = setup.hasNotificationPermission,
             liveUpdatesPromoted = setup.canPostPromotedNotifications,
             isLiveUpdatesPromotionSupported = Build.VERSION.SDK_INT >= 36,
@@ -218,6 +224,10 @@ class MainViewModel(
 
     fun selectOverlayPresentationMode(mode: OverlayPresentationMode) {
         appContainer.setOverlayPresentationMode(mode)
+    }
+
+    fun setSilenceTimeoutMs(timeoutMs: Long) {
+        appContainer.setSilenceTimeoutMs(timeoutMs)
     }
 
     fun downloadActiveModel() {
@@ -537,6 +547,7 @@ class MainViewModel(
         val engine: EngineState,
         val keepPrewarmed: Boolean,
         val overlayPresentationMode: OverlayPresentationMode,
+        val silenceTimeoutMs: Long = DEFAULT_SILENCE_TIMEOUT_MS,
     )
 
     companion object {

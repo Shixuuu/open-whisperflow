@@ -101,6 +101,12 @@ class DictationCoordinator(
         publishUiState()
     }
 
+    fun setSilenceTimeoutMs(timeoutMs: Long) {
+        scope.launch(mainDispatcher) {
+            dispatchInternal(DictationEvent.SetSilenceTimeout(timeoutMs))
+        }
+    }
+
     fun prewarmActiveModel(modelId: ModelId = DEFAULT_MODEL_ID) {
         if (stateMachine.state.engine is EngineState.Prewarmed &&
             (stateMachine.state.engine as EngineState.Prewarmed).modelId == modelId

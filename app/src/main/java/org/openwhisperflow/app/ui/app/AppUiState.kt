@@ -1,5 +1,7 @@
 package org.openwhisperflow.app.ui.app
 
+import org.openwhisperflow.app.core.DEFAULT_SILENCE_TIMEOUT_MS
+import org.openwhisperflow.app.core.EngineKind
 import org.openwhisperflow.app.core.InstalledModelState
 import org.openwhisperflow.app.core.ModelId
 import org.openwhisperflow.app.core.ModelSpec
@@ -36,6 +38,7 @@ enum class ActiveModelStatus {
 data class HomeUiState(
     val activeModelId: ModelId? = null,
     val activeModelName: String = "Cohere Transcribe 2.0 Nano (int8)",
+    val activeModelKind: EngineKind = EngineKind.OFFLINE_COHERE,
     val activeModelQuant: Quantization = Quantization.INT8,
     val activeModelSizeBytes: Long = 954_701_982L,
     val activeModelLanguageCount: Int = 14,
@@ -50,6 +53,7 @@ data class HomeUiState(
     val accessibilityReady: Boolean = false,
     val keepPrewarmed: Boolean = true,
     val overlayPresentationMode: OverlayPresentationMode = OverlayPresentationMode.FULL_SCREEN,
+    val silenceTimeoutMs: Long = DEFAULT_SILENCE_TIMEOUT_MS,
     val notificationsReady: Boolean = true,
     val liveUpdatesPromoted: Boolean = false,
     val isLiveUpdatesPromotionSupported: Boolean = false,
@@ -124,4 +128,13 @@ fun formatDownloads(count: Int): String = when {
     count >= 1_000_000 -> String.format(Locale.US, "%.1fM", count / 1_000_000.0)
     count >= 1_000 -> String.format(Locale.US, "%.1fk", count / 1_000.0)
     else -> count.toString()
+}
+
+fun formatSilenceSeconds(timeoutMs: Long): String {
+    val tenths = ((timeoutMs + 50L) / 100L).toInt()
+    return if (tenths % 10 == 0) {
+        "${tenths / 10}s"
+    } else {
+        String.format(Locale.US, "%.1fs", tenths / 10.0)
+    }
 }

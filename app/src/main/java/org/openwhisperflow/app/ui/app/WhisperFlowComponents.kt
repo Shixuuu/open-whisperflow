@@ -1,5 +1,12 @@
 package org.openwhisperflow.app.ui.app
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,16 +43,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.openwhisperflow.app.ui.theme.UmberEaseOut
 import org.openwhisperflow.app.ui.theme.WhisperFlowTheme
 
 @Composable
@@ -118,12 +132,92 @@ fun StatusDot(
     size: Dp = 7.dp,
     modifier: Modifier = Modifier,
 ) {
+    val animatedColor by animateColorAsState(
+        targetValue = color,
+        animationSpec = tween(durationMillis = 200, easing = UmberEaseOut),
+        label = "statusDotColor",
+    )
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(color),
+            .background(animatedColor),
     )
+}
+
+@Composable
+fun ModelActiveIndicator(
+    status: ActiveModelStatus,
+    modifier: Modifier = Modifier,
+) {
+    val colors = WhisperFlowTheme.colors
+    val (dotColor, description, pulse) = when (status) {
+        ActiveModelStatus.PREWARMED -> Triple(colors.success, "Active", false)
+        ActiveModelStatus.WARMING -> Triple(colors.accent, "Warming", true)
+        ActiveModelStatus.DOWNLOADING -> Triple(colors.accent, "Downloading", true)
+        ActiveModelStatus.READY_IDLE -> Triple(colors.success.copy(alpha = 0.65f), "Ready", false)
+        ActiveModelStatus.NOT_DOWNLOADED -> Triple(colors.textTertiary.copy(alpha = 0.45f), "Not downloaded", false)
+        ActiveModelStatus.FAILED -> Triple(colors.danger, "Error", false)
+    }
+    val haloAlpha = if (pulse) {
+        val transition = rememberInfiniteTransition(label = "modelPulse")
+        val anim by transition.animateFloat(
+            initialValue = 0.14f,
+            targetValue = 0.42f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = UmberEaseOut),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "haloAlpha",
+        )
+        anim
+    } else if (status == ActiveModelStatus.PREWARMED) {
+        0.22f
+    } else {
+        0f
+    }
+
+    Box(
+        modifier = modifier
+            .size(16.dp)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (haloAlpha > 0f) {
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(dotColor.copy(alpha = haloAlpha)),
+            )
+        }
+        StatusDot(color = dotColor, size = 7.dp)
+    }
+}
+
+@Composable
+fun UmberReveal(
+    delayMs: Int = 0,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (delayMs > 0) delay(delayMs.toLong())
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 320, easing = UmberEaseOut),
+        )
+    }
+    Box(
+        modifier = modifier.graphicsLayer {
+            val p = progress.value
+            alpha = p
+            translationY = (1f - p) * 10.dp.toPx()
+        },
+    ) {
+        content()
+    }
 }
 
 @Composable
