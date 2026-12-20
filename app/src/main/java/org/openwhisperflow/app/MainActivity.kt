@@ -1,30 +1,112 @@
 package org.openwhisperflow.app
 
+import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.openwhisperflow.app.system.AssistFallbackActivity
+import org.openwhisperflow.app.ui.app.MainViewModel
+import org.openwhisperflow.app.ui.app.OpenWhisperFlowShell
+import org.openwhisperflow.app.ui.theme.WhisperFlowTheme
 
 class MainActivity : ComponentActivity() {
+
+    private var onResumeRefresh: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme {
-                Scaffold { innerPadding ->
-                    PlaceholderScreen(modifier = Modifier.padding(innerPadding))
+            WhisperFlowTheme {
+                val vm: MainViewModel = viewModel(factory = MainViewModel.factory(this))
+                onResumeRefresh = vm::refreshSetupStatus
+
+                val selectedTab by vm.selectedTab.collectAsStateWithLifecycle()
+                val homeState by vm.homeState.collectAsStateWithLifecycle()
+                val modelsState by vm.modelsState.collectAsStateWithLifecycle()
+
+                val micPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) {
+                    vm.refreshSetupStatus()
                 }
+
+                val folderPickerLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocumentTree(),
+                ) { uri ->
+                    if (uri != null) {
+                        vm.importFromFolder(uri)
+                    }
+                }
+
+                val filesPickerLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenMultipleDocuments(),
+                ) { uris ->
+                    if (uris.isNotEmpty()) {
+                        vm.importFromFiles(uris)
+                    }
+                }
+
+                val setupChecker = appContainer.systemSetupChecker
+
+                OpenWhisperFlowShell(
+                    selectedTab = selectedTab,
+                    onSelectTab = vm::selectTab,
+                    homeState = homeState,
+                    modelsState = modelsState,
+                    onDownloadActiveModel = vm::downloadActiveModel,
+                    onCancelDownload = vm::cancelDownload,
+                    onTryOverlay = {
+                        startActivity(AssistFallbackActivity.createTestIntent(this))
+                    },
+                    onRequestMicrophone = {
+                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    onOpenAssistantSettings = {
+                        startActivity(setupChecker.createAssistantSettingsIntent(this))
+                    },
+                    onOpenAccessibilitySettings = {
+                        startActivity(setupChecker.createAccessibilitySettingsIntent())
+                    },
+                    onToggleKeepPrewarmed = vm::toggleKeepPrewarmed,
+                    onSelectModelsSegment = vm::selectModelsSegment,
+                    onDownloadCurated = vm::downloadModel,
+                    onActivateModel = vm::activateModel,
+                    onRemoveModel = vm::removeModel,
+                    onHfQueryChange = vm::onHfQueryChange,
+                    onSelectQuantFilter = vm::selectQuantFilter,
+                    onDownloadHfRepo = vm::downloadHfRepo,
+                    onLoadMoreHf = vm::loadMoreHf,
+                    onOpenTokenDialog = vm::openTokenDialog,
+                    onDismissTokenDialog = vm::dismissTokenDialog,
+                    onSaveToken = vm::saveToken,
+                    onClearToken = vm::clearToken,
+                    onOpenImportDialog = vm::openImportDialog,
+                    onDismissImportDialog = vm::dismissImportDialog,
+                    onImportFolder = { folderPickerLauncher.launch(null) },
+                    onImportFiles = { filesPickerLauncher.launch(arrayOf("*/*")) },
+                    onDismissSnackbar = vm::dismissSnackbar,
+                )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        onResumeRefresh?.invoke()
     }
 }
 

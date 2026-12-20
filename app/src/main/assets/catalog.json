@@ -1,0 +1,314 @@
+{
+  "version": 1,
+  "defaultModelId": "cohere-nano-int4",
+  "models": [
+    {
+      "id": "cohere-nano-int4",
+      "displayName": "Cohere Transcribe 2.0 Nano (int4)",
+      "repoId": "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4",
+      "engineKind": "OFFLINE_COHERE",
+      "quantization": "INT4",
+      "languages": ["en", "fr", "de", "it", "es", "pt", "el", "nl", "pl", "zh", "ja", "ko", "vi", "ar"],
+      "totalSizeBytes": 479912093,
+      "license": "Apache-2.0",
+      "origin": "CURATED_REMOTE",
+      "streaming": false,
+      "recommended": true,
+      "tagline": "Recommended default · 14 languages, fast int4 quantization with punctuation & ITN",
+      "files": [
+        {
+          "relativePath": "encoder.onnx",
+          "sizeBytes": 378953,
+          "sha256": "fe9533c8ca1751a387f953dee23630b93af3a4200753e8c9adc024fb8d13f8c2",
+          "role": "ENCODER"
+        },
+        {
+          "relativePath": "encoder.onnx.data",
+          "sizeBytes": 375134208,
+          "sha256": "11578f6b291907a062353bdd0fdfb96d68bf12283b007d9638e5fbd0ae24d984",
+          "role": "EXTERNAL_DATA"
+        },
+        {
+          "relativePath": "decoder.onnx",
+          "sizeBytes": 329228,
+          "sha256": "f0db3d94f839be3df57a68ae9141d5581b9ce3925abc3af9a5ff1d7cdffaa8ba",
+          "role": "DECODER"
+        },
+        {
+          "relativePath": "decoder.onnx.data",
+          "sizeBytes": 103862272,
+          "sha256": "d920308c540eda9bbd5b704ceb0abfc4bc89c8621c86903418baf24c3a786369",
+          "role": "EXTERNAL_DATA"
+        },
+        {
+          "relativePath": "tokens.txt",
+          "sizeBytes": 207432,
+          "sha256": "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
+          "role": "TOKENS"
+        }
+      ]
+    },
+    {
+      "id": "cohere-nano-int8-official",
+      "displayName": "Cohere Transcribe 2.0 Nano (int8 Official)",
+      "repoId": "csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+      "engineKind": "OFFLINE_COHERE",
+      "quantization": "INT8",
+      "languages": ["en", "fr", "de", "it", "es", "pt", "el", "nl", "pl", "zh", "ja", "ko", "vi", "ar"],
+      "totalSizeBytes": 954701982,
+      "license": "Apache-2.0",
+      "origin": "CURATED_REMOTE",
+      "streaming": false,
+      "recommended": false,
+      "tagline": "Official k2-fsa export · highest Cohere Nano accuracy across 14 languages",
+      "files": [
+        {
+          "relativePath": "cohere-encoder.int8.onnx",
+          "sizeBytes": 754558826,
+          "sha256": "7625f9d004119645e2060e4838ac89eeece62b7908d69b210a4d33af56723104",
+          "role": "ENCODER"
+        },
+        {
+          "relativePath": "cohere-decoder.int8.onnx",
+          "sizeBytes": 199935724,
+          "sha256": "2cf352c3c11f894d5bee528a5adbaa66751dd541655996085e3fb0d7a52ed706",
+          "role": "DECODER"
+        },
+        {
+          "relativePath": "tokens.txt",
+          "sizeBytes": 207432,
+          "sha256": null,
+          "role": "TOKENS"
+        }
+      ]
+    },
+    {
+      "id": "zipformer-en-20m",
+      "displayName": "Zipformer Streaming EN 20M (int8)",
+      "repoId": "csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
+      "engineKind": "ONLINE_TRANSDUCER",
+      "quantization": "INT8",
+      "languages": ["en"],
+      "totalSizeBytes": 43649301,
+      "license": "Apache-2.0",
+      "origin": "CURATED_REMOTE",
+      "streaming": true,
+      "recommended": false,
+      "tagline": "Ultra-light true streaming English · instant frame-by-frame output",
+      "files": [
+        {
+          "relativePath": "encoder-epoch-99-avg-1.int8.onnx",
+          "sizeBytes": 42845182,
+          "sha256": "3810755ce7c3ab26b42a8bcf39d191308fa27fb0f53358823ba46141d03b7eb3",
+          "role": "ENCODER"
+        },
+        {
+          "relativePath": "decoder-epoch-99-avg-1.int8.onnx",
+          "sizeBytes": 539499,
+          "sha256": "21e2a2acd961b3ac72f55be2f10f1a285e1b0b0ba010d7c0b6eab141411b163c",
+          "role": "DECODER"
+        },
+        {
+          "relativePath": "joiner-epoch-99-avg-1.int8.onnx",
+          "sizeBytes": 259572,
+          "sha256": "e085d73b593cf9b0707f370dbd656d58327d3fe36d80d849202ef81df02cb01e",
+          "role": "JOINER"
+        },
+        {
+          "relativePath": "tokens.txt",
+          "sizeBytes": 5048,
+          "sha256": null,
+          "role": "TOKENS"
+        }
+      ]
+    },
+    {
+      "id": "zipformer-en-2023-06",
+      "displayName": "Zipformer Streaming EN (int8)",
+      "repoId": "csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26",
+      "engineKind": "ONLINE_TRANSDUCER",
+      "quantization": "INT8",
+      "languages": ["en"],
+      "totalSizeBytes": 72654782,
+      "license": "Apache-2.0",
+      "origin": "CURATED_REMOTE",
+      "streaming": true,
+      "recommended": false,
+      "tagline": "Higher-accuracy true streaming English · chunk-16 low latency",
+      "files": [
+        {
+          "relativePath": "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+          "sizeBytes": 71083163,
+          "sha256": "563fde436d16cf7607cf408cd6b30909819d03162652ef389c2450ced3f45ac1",
+          "role": "ENCODER"
+        },
+        {
+          "relativePath": "decoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+          "sizeBytes": 1307236,
+          "sha256": "98da299f471e38bb4e1a8df579b8cc9122d6039576a77e357b3c60f17dd83b02",
+          "role": "DECODER"
+        },
+        {
+          "relativePath": "joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+          "sizeBytes": 259335,
+          "sha256": "d944208d660d67c8d72cd2acaeac971fa5ceb8c80e76c1968148846fedd6e297",
+          "role": "JOINER"
+        },
+        {
+          "relativePath": "tokens.txt",
+          "sizeBytes": 5048,
+          "sha256": null,
+          "role": "TOKENS"
+        }
+      ]
+    },
+    {
+      "id": "moonshine-tiny-en",
+      "displayName": "Moonshine Tiny EN (int8)",
+      "repoId": "csukuangfj/sherpa-onnx-moonshine-tiny-en-int8",
+      "engineKind": "OFFLINE_MOONSHINE",
+      "quantization": "INT8",
+      "languages": ["en"],
+      "totalSizeBytes": 123967539,
+      "license": "MIT",
+      "origin": "CURATED_REMOTE",
+      "streaming": false,
+      "recommended": false,
+      "tagline": "Compact English model with fast variable-length decoding",
+      "files": [
+        {
+          "relativePath": "preprocess.onnx",
+          "sizeBytes": 6800738,
+          "sha256": "f33addce61a143460fe753b5ee5b7db255e5140b5b779c065b94f6c83ff0bf4e",
+          "role": "PREPROCESS"
+        },
+        {
+          "relativePath": "encode.int8.onnx",
+          "sizeBytes": 18249187,
+          "sha256": "8774dfba578de027ec6595c2c654a0836434489bc963a0db124a7f181f571acb",
+          "role": "ENCODER"
+        },
+        {
+          "relativePath": "uncached_decode.int8.onnx",
+          "sizeBytes": 53216096,
+          "sha256": "216737000dd5881a17aa043f6bbd286add33e4c3b0ae257153e2ec15438bdc41",
+          "role": "UNCACHED_DECODE"
+        },
+        {
+          "relativePath": "cached_decode.int8.onnx",
+          "sizeBytes": 45264830,
+          "sha256": "2aff28bba6a03d8dcf5c9feac45462629bae37317442299f28115ad09da773f6",
+          "role": "CACHED_DECODE"
+        },
+        {
+          "relativePath": "tokens.txt",
+          "sizeBytes": 436688,
+          "sha256": null,
+          "role": "TOKENS"
+        }
+      ]
+    },
+    {
+      "id": "sensevoice-multi",
+      "displayName": "SenseVoice Multi (int8)",
+      "repoId": "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
+      "engineKind": "OFFLINE_SENSE_VOICE",
+      "quantization": "INT8",
+      "languages": ["zh", "en", "ja", "ko", "yue"],
+      "totalSizeBytes": 239549735,
+      "license": "Apache-2.0",
+      "origin": "CURATED_REMOTE",
+      "streaming": false,
+      "recommended": false,
+      "tagline": "Fast East Asian + English recognition with built-in punctuation & ITN",
+      "files": [
+        {
+          "relativePath": "model.int8.onnx",
+          "sizeBytes": 239233841,
+          "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
+          "role": "MODEL"
+        },
+        {
+          "relativePath": "tokens.txt",
+          "sizeBytes": 315894,
+          "sha256": null,
+          "role": "TOKENS"
+        }
+      ]
+    },
+    {
+      "id": "parakeet-tdt-0.6b-v3",
+      "displayName": "Parakeet TDT 0.6B v3 (int8)",
+      "repoId": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+      "engineKind": "OFFLINE_PARAKEET",
+      "quantization": "INT8",
+      "languages": ["en", "bg", "hr", "cs", "da", "nl", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"],
+      "totalSizeBytes": 671607391,
+      "license": "CC-BY-4.0",
+      "origin": "CURATED_REMOTE",
+      "streaming": false,
+      "recommended": false,
+      "tagline": "High-accuracy English & European NeMo transducer",
+      "files": [
+        {
+          "relativePath": "encoder.int8.onnx",
+          "sizeBytes": 653312901,
+          "sha256": "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8",
+          "role": "ENCODER"
+        },
+        {
+          "relativePath": "decoder.int8.onnx",
+          "sizeBytes": 11845274,
+          "sha256": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
+          "role": "DECODER"
+        },
+        {
+          "relativePath": "joiner.int8.onnx",
+          "sizeBytes": 6355277,
+          "sha256": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
+          "role": "JOINER"
+        },
+        {
+          "relativePath": "tokens.txt",
+          "sizeBytes": 93939,
+          "sha256": null,
+          "role": "TOKENS"
+        }
+      ]
+    },
+    {
+      "id": "whisper-tiny-en",
+      "displayName": "Whisper Tiny EN (int8)",
+      "repoId": "csukuangfj/sherpa-onnx-whisper-tiny.en",
+      "engineKind": "OFFLINE_WHISPER",
+      "quantization": "INT8",
+      "languages": ["en"],
+      "totalSizeBytes": 103627191,
+      "license": "MIT",
+      "origin": "CURATED_REMOTE",
+      "streaming": false,
+      "recommended": false,
+      "tagline": "Compact Whisper fallback for English dictation",
+      "files": [
+        {
+          "relativePath": "tiny.en-encoder.int8.onnx",
+          "sizeBytes": 12937772,
+          "sha256": "0ce578b827c94a961aacb8fa14b02f096504b337e5c94be37c36238cbe3e8bc6",
+          "role": "ENCODER"
+        },
+        {
+          "relativePath": "tiny.en-decoder.int8.onnx",
+          "sizeBytes": 89853865,
+          "sha256": "06c0e6ff6348d427e51839219d1c886c18cfdf411e629e33f5e1679bff9c1527",
+          "role": "DECODER"
+        },
+        {
+          "relativePath": "tiny.en-tokens.txt",
+          "sizeBytes": 835554,
+          "sha256": null,
+          "role": "TOKENS"
+        }
+      ]
+    }
+  ]
+}

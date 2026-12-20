@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Open WhisperFlow</string>
+    <string name="accessibility_service_label">Open WhisperFlow Text Injection</string>
+    <string name="accessibility_service_description">Inserts dictated text directly into the currently focused text field when you finish speaking.</string>
 </resources>
