@@ -204,8 +204,9 @@ fun DynamicIslandOverlayContent(
                 .clip(AstryxTokens.ExpandedPillShape)
                 .drawBehind {
                     val totalHeight = size.height.coerceAtLeast(1f)
-                    val pureBlackEnd = (cutoutHeight.toPx() / totalHeight).coerceIn(0f, 1f)
-                    val blendEnd = ((cutoutHeight + AstryxTokens.CutoutBlendDistance).toPx() / totalHeight)
+                    val cutoutBand = cutoutHeight + AstryxTokens.PillTopPadding
+                    val pureBlackEnd = (cutoutBand.toPx() / totalHeight).coerceIn(0f, 1f)
+                    val blendEnd = ((cutoutBand + AstryxTokens.CutoutBlendDistance).toPx() / totalHeight)
                         .coerceIn(pureBlackEnd, 1f)
                     drawRect(
                         brush = Brush.verticalGradient(
@@ -226,11 +227,16 @@ fun DynamicIslandOverlayContent(
                     onClick = {},
                 )
                 .animateContentSize(animationSpec = morphSpec)
-                .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 10.dp),
+                .padding(
+                    start = AstryxTokens.PillHorizontalPadding,
+                    end = AstryxTokens.PillHorizontalPadding,
+                    top = AstryxTokens.PillTopPadding,
+                    bottom = AstryxTokens.PillBottomPadding,
+                ),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 IslandCutoutHeaderBar(
                     label = statusLabel,
@@ -283,7 +289,7 @@ private fun IslandCutoutHeaderBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(cutoutHeight)
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = AstryxTokens.HeaderInsetPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -294,7 +300,7 @@ private fun IslandCutoutHeaderBar(
                 isBusy -> {
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(6.dp)
                             .clip(CircleShape)
                             .background(AstryxTokens.AccentBlueSoft),
                     )
@@ -305,7 +311,7 @@ private fun IslandCutoutHeaderBar(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = null,
                         tint = AstryxTokens.AccentBlueSoft,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(13.dp),
                     )
                 }
 
@@ -330,8 +336,8 @@ private fun IslandCutoutHeaderBar(
                 text = label,
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -368,15 +374,15 @@ private fun AstryxVoiceWaveform(
 
     Canvas(
         modifier = Modifier
-            .width(24.dp)
-            .height(16.dp),
+            .width(20.dp)
+            .height(13.dp),
     ) {
         val barCount = 5
-        val barWidth = 2.5.dp.toPx()
+        val barWidth = 2.dp.toPx()
         val totalBarsWidth = barCount * barWidth
         val gap = (size.width - totalBarsWidth) / (barCount - 1)
         val centerY = size.height * 0.5f
-        val minHeight = 3.5.dp.toPx()
+        val minHeight = 3.dp.toPx()
         val maxHeight = size.height
         val baseWeights = floatArrayOf(0.46f, 0.78f, 1.0f, 0.82f, 0.50f)
         val phaseOffsets = floatArrayOf(0.0f, 1.1f, 2.2f, 3.3f, 4.4f)

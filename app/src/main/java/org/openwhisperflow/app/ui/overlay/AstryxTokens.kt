@@ -38,9 +38,13 @@ internal object AstryxTokens {
     val MaxPillWidth = 380.dp
     val OuterHorizontalPadding = 12.dp
     val OuterTopMargin = 6.dp
-    val CutoutDefaultHeight = 34.dp
-    val CutoutMinHeight = 30.dp
-    val CutoutMaxHeight = 44.dp
+    val PillHorizontalPadding = 20.dp
+    val PillTopPadding = 6.dp
+    val PillBottomPadding = 14.dp
+    val HeaderInsetPadding = 6.dp
+    val CutoutDefaultHeight = 36.dp
+    val CutoutMinHeight = 32.dp
+    val CutoutMaxHeight = 46.dp
     val CutoutCenterZoneWidth = 48.dp
     val CutoutBlendDistance = 24.dp
     val BorderWidth = 1.dp
