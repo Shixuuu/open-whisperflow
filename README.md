@@ -26,7 +26,7 @@ The whole point is simple: configure it once, forget it exists, and whenever you
   - **Full-Screen**: transparent liquid blue edge wave + drifting micro-particles with bottom-anchored fading text.
   - **Dynamic Island**: an obsidian pill that wraps right over your punch-hole camera cutout (with native Android 16/17 & OriginOS Live Updates support).
 - **Edit or auto-send** — tap the transcribed text to edit with your keyboard, tap **Send**, or just stop talking for 5 seconds and it sends automatically into your active text field.
-- **On-device contextual autocorrect** — pairs **Cohere Transcribe 2.0 Nano (INT8, official k2-fsa)** with **CoEdIT Small (INT8, 77M)** running off-thread so grammar and context get cleaned up as you talk without slowing down transcription.
+- **On-device contextual autocorrect** — pairs **Cohere Transcribe 2.0 Nano (INT8, official k2-fsa)** with **LiquidAI LFM2.5-350M (Q4F16, ~246 MiB)** running off-thread so grammar, spelling, capitalization, and punctuation get cleaned up in ~0.5s without slowing down transcription.
 - **Local Hugging Face models** — one-tap download for the default model, rate-limit-safe browsing on Hugging Face, or import your own downloaded ONNX quantizations (`INT4`, `INT8`, `FP16`, `FP32`).
 
 ---
@@ -34,7 +34,7 @@ The whole point is simple: configure it once, forget it exists, and whenever you
 ## How it works
 
 1. Install the APK and open **Open WhisperFlow**.
-2. Tap **Download** on **Cohere Transcribe 2.0 Nano** (this also pulls the lightweight CoEdIT-Small autocorrect companion).
+2. Tap **Download** on **Cohere Transcribe 2.0 Nano** (this also pulls the **LFM2.5-350M Q4F16** contextual autocorrect companion).
 3. Complete the 3-step setup on the Home screen: **Microphone**, **Default Digital Assistant** (power button trigger), and **Accessibility** (text injection).
 4. Pick **Full-Screen** or **Dynamic Island**, leave the app, and long-press your power button anywhere to dictate.
 

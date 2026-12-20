@@ -101,20 +101,21 @@ val bundledModelFiles = mapOf(
     "cohere-decoder.int8.onnx" to "2cf352c3c11f894d5bee528a5adbaa66751dd541655996085e3fb0d7a52ed706",
     "tokens.txt" to "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
 )
-val bundledAutocorrectRepo = "vikasghodke/quietchip-grammar-coedit-small-onnx"
+val bundledAutocorrectRepo = "onnx-community/LFM2.5-350M-ONNX"
 val bundledAutocorrectDir =
-    layout.projectDirectory.dir("src/main/assets/models/quietchip-grammar-coedit-small-onnx").asFile
+    layout.projectDirectory.dir("src/main/assets/models/lfm2.5-350m-q4f16-onnx").asFile
 val bundledAutocorrectFiles = mapOf(
-    "onnx/encoder_model_quantized.onnx" to "e0702900abf4fa905feae13ba67e6a0b5229170add10b78067482ecbad97d203",
-    "onnx/decoder_model_merged_quantized.onnx" to "bd7fb9b85b603faf4056399433a901a8afde0fe118319b85b7b82e5e7a6822a9",
-    "tokenizer.json" to "4d4b21a8cc7c0407dafd8ac6215269cd05c8e49a521c3580479b567879526160",
-    "config.json" to "f8045e716db6684883b20b6274c39cf59e6e84c148542d33c6d01de7574b6b18",
-    "generation_config.json" to "e6bacb7faf7c3268de56b772c5b53f926545e0507686216bee531d2abc997fba",
+    "onnx/model_q4f16.onnx" to "3012c28a119828561c90196331435d91c43c1a6ab4898ac79715585fff1dff85",
+    "onnx/model_q4f16.onnx_data" to "9256ecd417b801b441d926ebe5ead4ebf50ac1a5a0f8f7914cf60d9d6452ef69",
+    "tokenizer.json" to "29d43b4be8e8a896fefd7cd836ca6d6b4eedd249f823866ce0453b368e646f49",
+    "config.json" to "544d8d604bacf4cb89383c49c9a54621afa26a6741f3f55fd8b840ca1d640419",
+    "generation_config.json" to "94bfac0e1c207691baf4e172389a8efb114f8b60eb3a5c07a2f418aefa8f8bb6",
+    "tokenizer_config.json" to "e70cd070c2696bf1b0f1ad303c34502753670cca6f844637821cb1c37e6bea8d",
 )
 
 val downloadBundledDefaultModel by tasks.registering {
     group = "setup"
-    description = "Downloads default Cohere Transcribe 2.0 Nano int8 model (and optional CoEdIT-small autocorrect model when -PbundleAutocorrectModel=true)."
+    description = "Downloads default Cohere Transcribe 2.0 Nano int8 model (and optional LFM2.5-350M Q4F16 autocorrect model when -PbundleAutocorrectModel=true)."
     onlyIf { bundleDefaultModel || bundleAutocorrectModel }
     outputs.dir(bundledModelDir)
 
@@ -164,7 +165,7 @@ android {
         buildConfigField("String", "BUNDLED_MODEL_ASSET_DIR", "\"models/cohere-nano-int8-official\"")
         buildConfigField("String", "DEFAULT_MODEL_REPO_ID", "\"$bundledModelRepo\"")
         buildConfigField("boolean", "BUNDLED_AUTOCORRECT_MODEL", bundleAutocorrectModel.toString())
-        buildConfigField("String", "BUNDLED_AUTOCORRECT_ASSET_DIR", "\"models/quietchip-grammar-coedit-small-onnx\"")
+        buildConfigField("String", "BUNDLED_AUTOCORRECT_ASSET_DIR", "\"models/lfm2.5-350m-q4f16-onnx\"")
 
         externalNativeBuild {
             cmake {

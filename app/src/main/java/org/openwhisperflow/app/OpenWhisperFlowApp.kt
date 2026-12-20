@@ -107,9 +107,13 @@ class AppContainer(context: Context) {
                     ensureKeepAliveRunning()
                     dictationCoordinator.prewarmActiveModel(activeId)
                 }
+                if (activeId != null && modelRepository.installedStates.value[activeId] is InstalledModelState.Ready) {
+                    ensureCompanionAutocorrectDownloaded()
+                }
             }
         }
         appScope.launch(Dispatchers.IO) {
+            cleanupLegacyAutocorrectDir()
             val dir = companionAutocorrectDir()
             if (autocorrectEngine.isModelInstalled(dir)) {
                 autocorrectEngine.loadFromDirectory(dir)
@@ -150,6 +154,13 @@ class AppContainer(context: Context) {
 
     private fun companionAutocorrectDir(): File =
         File(appContext.filesDir, "models/$COMPANION_AUTOCORRECT_DIR_NAME")
+
+    private fun cleanupLegacyAutocorrectDir() {
+        val legacyDir = File(appContext.filesDir, "models/$LEGACY_COMPANION_AUTOCORRECT_DIR_NAME")
+        if (legacyDir.exists()) {
+            runCatching { legacyDir.deleteRecursively() }
+        }
+    }
 
     private fun extractBundledAutocorrectAssets(relativePaths: List<String>, targetDir: File) {
         val assetRoot = BuildConfig.BUNDLED_AUTOCORRECT_ASSET_DIR.trimEnd('/')
@@ -226,7 +237,8 @@ class AppContainer(context: Context) {
         private const val KEY_KEEP_PREWARMED = "keep_prewarmed"
         private const val KEY_OVERLAY_PRESENTATION_MODE = "overlay_presentation_mode"
         private const val KEY_SILENCE_TIMEOUT_MS = "silence_timeout_ms"
-        const val COMPANION_AUTOCORRECT_DIR_NAME = "coedit-small-gec-int8"
+        const val LEGACY_COMPANION_AUTOCORRECT_DIR_NAME = "coedit-small-gec-int8"
+        const val COMPANION_AUTOCORRECT_DIR_NAME = "lfm2.5-350m-q4f16-onnx"
     }
 }
 

@@ -1,5 +1,6 @@
 package org.openwhisperflow.app.autocorrect
 
+import android.util.Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
@@ -14,11 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.openwhisperflow.app.asr.SocRuntimeOptimizer
-import org.openwhisperflow.app.core.EngineKind
-import org.openwhisperflow.app.core.Quantization
 import org.openwhisperflow.app.core.TranscriptAutocorrector
 
 data class AutocorrectTelemetry(
@@ -101,6 +98,24 @@ object EditGuard {
     const val SHORT_CLAUSE_MAX_WORDS: Int = 10
     const val MAX_NORMALIZED_EDIT_RATIO: Double = 0.45
 
+    fun sanitizeCandidate(raw: String, candidate: String): String {
+        val rawTrimmed = raw.trim()
+        var text = candidate
+            .substringBefore("<|im_end|>")
+            .substringBefore("<|endoftext|>")
+            .trim()
+        if (!rawTrimmed.contains('\n') && text.contains('\n')) {
+            text = text.substringBefore('\n').trim()
+        }
+        if (text.length >= 2 &&
+            ((text.startsWith('"') && text.endsWith('"') && !rawTrimmed.startsWith('"')) ||
+                (text.startsWith('\'') && text.endsWith('\'') && !rawTrimmed.startsWith('\'')))
+        ) {
+            text = text.substring(1, text.length - 1).trim()
+        }
+        return text
+    }
+
     fun shouldAccept(raw: String, candidate: String): Boolean {
         val rawTrimmed = raw.trim()
         val candTrimmed = candidate.trim()
@@ -164,13 +179,25 @@ class ContextualAutocorrectEngine(
     private val finalTimeoutMs: Long = DEFAULT_FINAL_TIMEOUT_MS,
     private val maxCacheEntries: Int = DEFAULT_MAX_CACHE_ENTRIES,
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val logger: (String) -> Unit = { msg -> runCatching { Log.i(LOG_TAG, msg) } },
     private val runnerFactory: (encoderFile: File, decoderFile: File, numThreads: Int) -> Seq2SeqModelRunner = { enc, dec, threads ->
-        OrtT5Runner.load(enc, dec, threads)
+        when (activeSpec.architecture) {
+            AutocorrectArchitecture.CAUSAL_LM -> OrtCausalRunner.load(
+                modelFile = dec,
+                stopTokenIds = activeSpec.stopTokenIds,
+                numThreads = threads,
+            )
+            AutocorrectArchitecture.SEQ2SEQ_T5 -> OrtT5Runner.load(
+                encoderFile = enc,
+                decoderFile = dec,
+                numThreads = threads,
+            )
+        }
     },
 ) : TranscriptAutocorrector {
 
     private data class LoadedBackend(
-        val tokenizer: SentencePieceUnigramTokenizer,
+        val tokenizer: TextTokenizer,
         val runner: Seq2SeqModelRunner,
     )
 
@@ -182,6 +209,7 @@ class ContextualAutocorrectEngine(
 
     private val backendRef = AtomicReference<LoadedBackend?>(null)
     private val activeJobRef = AtomicReference<Job?>(null)
+    private val loadLock = Any()
 
     private val cacheLock = Any()
     private val clauseCache = object : LinkedHashMap<String, String>(maxCacheEntries.coerceAtLeast(16), 0.75f, true) {
@@ -189,12 +217,17 @@ class ContextualAutocorrectEngine(
             size > maxCacheEntries.coerceAtLeast(1)
     }
 
-    fun isModelInstalled(modelDir: File): Boolean =
-        File(modelDir, activeSpec.encoderRelativePath).isFile &&
+    fun isModelInstalled(modelDir: File): Boolean {
+        val extOk = activeSpec.externalDataRelativePath?.let { File(modelDir, it).isFile } ?: true
+        val encOk = activeSpec.architecture == AutocorrectArchitecture.CAUSAL_LM ||
+            File(modelDir, activeSpec.encoderRelativePath).isFile
+        return encOk &&
+            extOk &&
             File(modelDir, activeSpec.decoderRelativePath).isFile &&
             File(modelDir, activeSpec.tokenizerRelativePath).isFile
+    }
 
-    fun attachForTesting(tokenizer: SentencePieceUnigramTokenizer, runner: Seq2SeqModelRunner) {
+    fun attachForTesting(tokenizer: TextTokenizer, runner: Seq2SeqModelRunner) {
         val previous = backendRef.getAndSet(LoadedBackend(tokenizer, runner))
         previous?.runner?.release()
         _isReady.value = true
@@ -202,25 +235,36 @@ class ContextualAutocorrectEngine(
 
     fun loadFromDirectory(
         modelDir: File,
-        numThreads: Int = recommendedThreads(),
-    ): Boolean {
+        numThreads: Int = activeSpec.recommendedThreads,
+    ): Boolean = synchronized(loadLock) {
         if (!isModelInstalled(modelDir)) {
             _isReady.value = false
             return false
         }
+        val startedAt = nowMs()
         return runCatching {
-            val tokenizer = SentencePieceUnigramTokenizer.fromFile(File(modelDir, activeSpec.tokenizerRelativePath))
+            val tokenizerFile = File(modelDir, activeSpec.tokenizerRelativePath)
+            val tokenizer: TextTokenizer = when (activeSpec.architecture) {
+                AutocorrectArchitecture.CAUSAL_LM -> BpeTokenizer.fromFile(tokenizerFile)
+                AutocorrectArchitecture.SEQ2SEQ_T5 -> SentencePieceUnigramTokenizer.fromFile(tokenizerFile)
+            }
+            val clampedThreads = numThreads.coerceIn(1, 4)
             val runner = runnerFactory(
                 File(modelDir, activeSpec.encoderRelativePath),
                 File(modelDir, activeSpec.decoderRelativePath),
-                numThreads.coerceIn(1, 2),
+                clampedThreads,
             )
             val previous = backendRef.getAndSet(LoadedBackend(tokenizer, runner))
             previous?.runner?.release()
             clearCache()
             _isReady.value = true
+            logger(
+                "Loaded ${activeSpec.displayName} (${activeSpec.architecture}) from ${modelDir.name} " +
+                    "in ${nowMs() - startedAt}ms (threads=$clampedThreads, vocab=${tokenizer.vocabSize})",
+            )
             true
-        }.getOrElse {
+        }.getOrElse { error ->
+            logger("Failed to load ${activeSpec.displayName}: ${error.message}")
             _isReady.value = false
             false
         }
@@ -307,14 +351,20 @@ class ContextualAutocorrectEngine(
         timeoutMs: Long,
     ): String {
         val startedAt = nowMs()
-        val prompt = activeSpec.promptPrefix + rawClause
-        val inputIds = backend.tokenizer.encode(prompt, addEos = true)
+        val isCausal = activeSpec.architecture == AutocorrectArchitecture.CAUSAL_LM
+        val prompt = activeSpec.formatPrompt(rawClause)
+        val inputIds = backend.tokenizer.encode(prompt, addEos = !isCausal)
         if (inputIds.isEmpty() || inputIds.size > activeSpec.maxInputTokens) {
             return rawClause
         }
+        val targetBaseTokens = if (isCausal) {
+            backend.tokenizer.encode(rawClause, addEos = false).size.coerceAtLeast(1)
+        } else {
+            inputIds.size
+        }
         val maxNewTokens = min(
             activeSpec.maxNewTokens,
-            (inputIds.size * 1.4).toInt() + 12,
+            (targetBaseTokens * 1.6).toInt() + 12,
         ).coerceAtLeast(1)
 
         var outputIds: LongArray? = null
@@ -348,6 +398,7 @@ class ContextualAutocorrectEngine(
         if (completed == null) {
             backend.runner.cancel()
             recordTimeout(elapsed)
+            logger("Autocorrect TIMEOUT after ${elapsed}ms: \"$rawClause\"")
             return rawClause
         }
 
@@ -356,14 +407,17 @@ class ContextualAutocorrectEngine(
             return rawClause
         }
 
-        val decoded = backend.tokenizer.decode(ids, skipSpecialTokens = true).trim()
+        val rawDecoded = backend.tokenizer.decode(ids, skipSpecialTokens = true)
+        val decoded = EditGuard.sanitizeCandidate(rawClause, rawDecoded)
         val accepted = EditGuard.shouldAccept(rawClause, decoded)
         val result = if (accepted) decoded else rawClause
 
         if (!accepted) {
             recordRejectedEdit(elapsed)
+            logger("Autocorrect REJECTED (${elapsed}ms): \"$rawClause\" -> \"$decoded\"")
         } else {
             recordMiss(elapsed)
+            logger("Autocorrect OK (${elapsed}ms): \"$rawClause\" -> \"$result\"")
         }
 
         synchronized(cacheLock) {
@@ -406,15 +460,13 @@ class ContextualAutocorrectEngine(
     }
 
     companion object {
-        const val DEFAULT_LIVE_TIMEOUT_MS: Long = 250L
-        const val DEFAULT_FINAL_TIMEOUT_MS: Long = 400L
+        private const val LOG_TAG = "OwfAutocorrect"
+        // Tuned from empirical vivo X200 FE (MT6989, 4 threads) measurements on LFM2.5-350M Q4F16:
+        // ~230-260 ms prefill + ~29 ms/token (~35 tok/s) => ~500-650 ms per 10-15 word sentence.
+        const val DEFAULT_LIVE_TIMEOUT_MS: Long = 1_200L
+        const val DEFAULT_FINAL_TIMEOUT_MS: Long = 3_000L
         const val DEFAULT_MAX_CACHE_ENTRIES: Int = 128
 
-        fun recommendedThreads(): Int = runCatching {
-            SocRuntimeOptimizer.detectCurrentProfile(
-                engineKind = EngineKind.OFFLINE_COHERE,
-                quantization = Quantization.INT8,
-            ).numThreads.coerceIn(1, 2)
-        }.getOrDefault(2)
+        fun recommendedThreads(): Int = AutocorrectModelCatalog.DEFAULT.recommendedThreads
     }
 }

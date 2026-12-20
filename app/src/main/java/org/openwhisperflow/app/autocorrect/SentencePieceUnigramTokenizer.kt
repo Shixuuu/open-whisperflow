@@ -15,13 +15,13 @@ class SentencePieceUnigramTokenizer(
     private val pieces: List<String>,
     private val scores: DoubleArray,
     val unkId: Int,
-    val eosId: Int,
-    val padId: Int,
+    override val eosId: Int,
+    override val padId: Int,
     private val specialTokenIds: Set<Int>,
     private val addedTokens: Map<String, Int>,
     private val metaspace: Char = DEFAULT_METASPACE,
     private val addPrefixSpace: Boolean = true,
-) {
+) : TextTokenizer {
     private class TrieNode {
         var tokenId: Int = -1
         var children: HashMap<Char, TrieNode>? = null
@@ -60,9 +60,9 @@ class SentencePieceUnigramTokenizer(
             .map { it.key to it.value }
     }
 
-    val vocabSize: Int get() = pieces.size
+    override val vocabSize: Int get() = pieces.size
 
-    fun encode(text: String, addEos: Boolean = true): LongArray {
+    override fun encode(text: String, addEos: Boolean): LongArray {
         if (text.isEmpty()) {
             return if (addEos && eosId >= 0) longArrayOf(eosId.toLong()) else LongArray(0)
         }
@@ -90,7 +90,7 @@ class SentencePieceUnigramTokenizer(
         return out.toLongArray()
     }
 
-    fun decode(ids: LongArray, skipSpecialTokens: Boolean = true): String {
+    override fun decode(ids: LongArray, skipSpecialTokens: Boolean): String {
         if (ids.isEmpty()) return ""
         val sb = StringBuilder(ids.size * 4)
         for (rawId in ids) {

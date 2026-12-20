@@ -3,7 +3,7 @@
 ## Device Setup
 
 1. **Install the APK**: Sideload `app/build/outputs/apk/release/app-release.apk` (`arm64-v8a`, signed and directly installable).
-2. **Download the default models**: Open the app and tap **Download** on **Cohere Transcribe 2.0 Nano (int8)** (~911 MB, official self-contained k2-fsa export). The companion contextual autocorrect model (**CoEdIT Small INT8**, ~93 MB) downloads automatically alongside it.
+2. **Download the default models**: Open the app and tap **Download** on **Cohere Transcribe 2.0 Nano (int8)** (~911 MB, official self-contained k2-fsa export). The companion contextual autocorrect model (**LFM2.5 350M Q4F16**, ~246 MiB) downloads automatically alongside it (and automatically on startup for existing installs with an ASR model).
 3. **Grant permissions** (directly from the Home screen checklist):
    - **Microphone** (`RECORD_AUDIO`) — captures 16 kHz mono audio immediately on trigger.
    - **Power Button Trigger** — **Settings > Apps > Default apps > Digital assistant app > Open WhisperFlow**.
@@ -48,7 +48,7 @@ Tap **Import** in the Models tab to pick a downloaded Hugging Face folder or fil
 
 On first build, Gradle automatically downloads and SHA-256 verifies:
 - `sherpa-onnx-2.0.4-cohere2.aar` (official `v2.0.4` + upstream Cohere 2.0 Nano commit `6c0b71b6`) into gitignored `app/libs/`
-- ONNX Runtime `1.28.2` C headers into `app/build/ort-headers/` (to compile the 14.3 KiB `libowf_ort_jni.so` bridge).
+- ONNX Runtime `1.28.2` C headers into `app/build/ort-headers/` (to compile the 22.0 KiB `libowf_ort_jni.so` bridge).
 
 ### Build Commands
 
@@ -59,7 +59,7 @@ On first build, Gradle automatically downloads and SHA-256 verifies:
 # Offline release APK with Cohere Transcribe 2.0 Nano INT8 bundled (+911 MB)
 ./gradlew assembleRelease -PbundleDefaultModel=true
 
-# Offline release APK with both Cohere Nano INT8 and CoEdIT-Small INT8 bundled
+# Offline release APK with both Cohere Nano INT8 and LFM2.5-350M Q4F16 bundled
 ./gradlew assembleRelease -PbundleDefaultModel=true -PbundleAutocorrectModel=true
 
 # Debug APK (arm64-v8a + x86_64; pass -PallAbis=true for all 4 ABIs)

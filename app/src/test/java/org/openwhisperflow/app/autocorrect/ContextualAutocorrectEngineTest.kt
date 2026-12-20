@@ -67,15 +67,30 @@ class ContextualAutocorrectEngineTest {
     }
 
     @Test
-    fun catalogContainsVerifiedChecksums() {
+    fun catalogDefaultsToLfm25AndContainsVerifiedChecksums() {
+        val lfm = AutocorrectModelCatalog.DEFAULT
+        assertEquals(AutocorrectModelCatalog.LFM25_350M_ID, lfm.id.value)
+        assertEquals(AutocorrectArchitecture.CAUSAL_LM, lfm.architecture)
+        assertEquals("onnx-community/LFM2.5-350M-ONNX", lfm.repoId)
+        assertEquals(258_451_784L, lfm.totalSizeBytes)
+        assertEquals(6, lfm.modelSpec.files.size)
+        assertTrue(lfm.modelSpec.files.all { it.sha256?.length == 64 })
+        assertTrue(lfm.modelSpec.recommended)
+        assertTrue(lfm.promptPrefix.contains("<|im_start|>system"))
+        assertTrue(lfm.promptSuffix.contains("<|im_start|>assistant"))
+        assertEquals(4, lfm.recommendedThreads)
+        assertEquals(7L, lfm.eosTokenId)
+
         val coedit = AutocorrectModelCatalog.COEDIT_SMALL
+        assertEquals(AutocorrectArchitecture.SEQ2SEQ_T5, coedit.architecture)
         assertEquals("vikasghodke/quietchip-grammar-coedit-small-onnx", coedit.repoId)
         assertEquals(97_078_124L, coedit.totalSizeBytes)
         assertEquals(5, coedit.modelSpec.files.size)
         assertTrue(coedit.modelSpec.files.all { it.sha256?.length == 64 })
-        assertEquals(AutocorrectModelCatalog.COEDIT_PROMPT_PREFIX, coedit.promptPrefix)
+        assertFalse(coedit.modelSpec.recommended)
 
         val tiny = AutocorrectModelCatalog.T5_TINY_GEC
+        assertEquals(AutocorrectArchitecture.SEQ2SEQ_T5, tiny.architecture)
         assertEquals("rabden/t5-tiny-gec-hone", tiny.repoId)
         assertEquals(34_838_884L, tiny.totalSizeBytes)
         assertEquals(5, tiny.modelSpec.files.size)
@@ -104,7 +119,15 @@ class ContextualAutocorrectEngineTest {
     }
 
     @Test
-    fun editGuardAcceptsSmallFixesAndRejectsHallucinations() {
+    fun editGuardSanitizesQuotesAndChatterAndRejectsHallucinations() {
+        assertEquals(
+            "I think it will be a great day.",
+            EditGuard.sanitizeCandidate("I think its going to be a great day", "\"I think it will be a great day.\""),
+        )
+        assertEquals(
+            "He doesn't know.",
+            EditGuard.sanitizeCandidate("he dont know", "He doesn't know.<|im_end|>\nExtra commentary"),
+        )
         assertTrue(EditGuard.shouldAccept("She go to the store.", "She goes to the store."))
         assertTrue(EditGuard.shouldAccept("their going home.", "They're going home."))
         assertFalse(EditGuard.shouldAccept("She go home.", ""))
@@ -148,7 +171,7 @@ class ContextualAutocorrectEngineTest {
                 }
             },
         )
-        val engine = ContextualAutocorrectEngine()
+        val engine = ContextualAutocorrectEngine(activeSpec = AutocorrectModelCatalog.COEDIT_SMALL)
         engine.attachForTesting(pt.tokenizer, runner)
 
         val live1 = engine.correctStreaming("She go home. he eat")
@@ -173,7 +196,7 @@ class ContextualAutocorrectEngineTest {
         val bad = "Totally unrelated hallucinated response that should be discarded."
         val pt = PhraseTokenizer(listOf(raw, bad))
         val runner = FakeRunner(handler = { pt.idsFor(bad) })
-        val engine = ContextualAutocorrectEngine()
+        val engine = ContextualAutocorrectEngine(activeSpec = AutocorrectModelCatalog.COEDIT_SMALL)
         engine.attachForTesting(pt.tokenizer, runner)
 
         assertEquals(raw, engine.correct(raw))
@@ -201,7 +224,11 @@ class ContextualAutocorrectEngineTest {
             },
             onCancel = { cancelled.countDown() },
         )
-        val engine = ContextualAutocorrectEngine(liveTimeoutMs = 40L, finalTimeoutMs = 40L)
+        val engine = ContextualAutocorrectEngine(
+            activeSpec = AutocorrectModelCatalog.COEDIT_SMALL,
+            liveTimeoutMs = 40L,
+            finalTimeoutMs = 40L,
+        )
         engine.attachForTesting(pt.tokenizer, runner)
 
         val first = engine.correctStreaming(raw)
@@ -215,23 +242,69 @@ class ContextualAutocorrectEngineTest {
     }
 
     @Test
-    fun loadFromDirectoryChecksFilesAndInvokesFactory() {
-        val dir = tempFolder.newFolder("coedit")
+    fun loadFromDirectoryChecksCausalExternalDataAndBpeTokenizer() {
+        val dir = tempFolder.newFolder("lfm25")
+        val spec = AutocorrectModelCatalog.LFM25_350M_Q4F16
         val engine = ContextualAutocorrectEngine(
+            activeSpec = spec,
             runnerFactory = { _, _, _ -> FakeRunner(handler = { longArrayOf() }) },
         )
         assertFalse(engine.isModelInstalled(dir))
         assertFalse(engine.loadFromDirectory(dir))
 
-        File(dir, AutocorrectModelCatalog.DEFAULT.encoderRelativePath).apply {
+        File(dir, spec.decoderRelativePath).apply {
+            parentFile?.mkdirs()
+            writeText("onnx-graph")
+        }
+        File(dir, spec.tokenizerRelativePath).writeText(
+            """
+            {
+              "added_tokens": [
+                {"id": 0, "content": "<|pad|>", "special": true},
+                {"id": 1, "content": "<|startoftext|>", "special": true},
+                {"id": 7, "content": "<|im_end|>", "special": true}
+              ],
+              "model": {
+                "type": "BPE",
+                "vocab": {"<|pad|>": 0, "<|startoftext|>": 1, "<|im_end|>": 7, "a": 8},
+                "merges": []
+              }
+            }
+            """.trimIndent(),
+        )
+        // Missing external .onnx_data must still be treated as NOT installed
+        assertFalse(engine.isModelInstalled(dir))
+
+        File(dir, spec.externalDataRelativePath!!).apply {
+            parentFile?.mkdirs()
+            writeText("onnx-weights")
+        }
+        assertTrue(engine.isModelInstalled(dir))
+        assertTrue(engine.loadFromDirectory(dir))
+        assertTrue(engine.isReady.value)
+        engine.release()
+        assertFalse(engine.isReady.value)
+    }
+
+    @Test
+    fun loadFromDirectorySupportsLegacyT5Seq2Seq() {
+        val dir = tempFolder.newFolder("coedit")
+        val spec = AutocorrectModelCatalog.COEDIT_SMALL
+        val engine = ContextualAutocorrectEngine(
+            activeSpec = spec,
+            runnerFactory = { _, _, _ -> FakeRunner(handler = { longArrayOf() }) },
+        )
+        assertFalse(engine.isModelInstalled(dir))
+
+        File(dir, spec.encoderRelativePath).apply {
             parentFile?.mkdirs()
             writeText("enc")
         }
-        File(dir, AutocorrectModelCatalog.DEFAULT.decoderRelativePath).apply {
+        File(dir, spec.decoderRelativePath).apply {
             parentFile?.mkdirs()
             writeText("dec")
         }
-        File(dir, AutocorrectModelCatalog.DEFAULT.tokenizerRelativePath).writeText(
+        File(dir, spec.tokenizerRelativePath).writeText(
             """
             {
               "model": {
@@ -253,7 +326,10 @@ class ContextualAutocorrectEngineTest {
     fun lruCacheEvictsOldestEntries() = runBlocking {
         val pt = PhraseTokenizer(listOf("a.", "b.", "c."))
         val runner = FakeRunner(handler = { it })
-        val engine = ContextualAutocorrectEngine(maxCacheEntries = 2)
+        val engine = ContextualAutocorrectEngine(
+            activeSpec = AutocorrectModelCatalog.COEDIT_SMALL,
+            maxCacheEntries = 2,
+        )
         engine.attachForTesting(pt.tokenizer, runner)
 
         engine.correct("a.")
