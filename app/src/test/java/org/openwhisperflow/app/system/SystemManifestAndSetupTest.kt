@@ -55,7 +55,11 @@ class SystemManifestAndSetupTest {
         val accXml = File("src/main/res/xml/accessibility_service_config.xml").readText()
         assertTrue(accXml.contains("android:canRetrieveWindowContent=\"true\""))
         assertTrue(accXml.contains("flagRetrieveInteractiveWindows"))
+        assertTrue(accXml.contains("flagReportViewIds"))
         assertTrue(accXml.contains("typeViewFocused"))
+        assertTrue(accXml.contains("typeViewTextSelectionChanged"))
+        assertTrue(accXml.contains("typeWindowStateChanged"))
+        assertTrue(accXml.contains("typeWindowContentChanged"))
 
         val themesXml = File("src/main/res/values/themes.xml").readText()
         assertTrue(themesXml.contains("Theme.OpenWhisperFlow"))

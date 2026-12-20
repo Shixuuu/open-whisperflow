@@ -500,4 +500,82 @@ class DictationCoordinatorTest {
         assertTrue(corrector.calls.isEmpty())
         assertEquals(listOf("my exact manual phrasing"), injector.delivered)
     }
+
+    @Test
+    fun sendReleasesOverlayFocusAndWaitsBeforeInjecting() = runTest {
+        val events = mutableListOf<String>()
+        val host = FakeAsrSessionHost().apply { finalText = "Ready to inject" }
+        val capture = FakeAudioCaptureSource()
+        val injector = object : TextInjector {
+            override suspend fun deliver(text: String): DeliveryResult {
+                events.add("deliver:$text")
+                return DeliveryResult(DeliveryMode.ACCESSIBILITY_NODE, null)
+            }
+        }
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val clock = MonotonicClock { testScheduler.currentTime }
+        val coordinator = DictationCoordinator(
+            asrHost = host,
+            audioCapture = capture,
+            textInjector = injector,
+            clock = clock,
+            mainDispatcher = dispatcher,
+            scope = backgroundScope,
+            deliverySettleDelayMs = 100L,
+        )
+        coordinator.setPrepareOverlayForDelivery {
+            events.add("prepare@${testScheduler.currentTime}")
+        }
+
+        coordinator.prewarmActiveModel()
+        runCurrent()
+        coordinator.startSession(TriggerSource.VOICE_ASSISTANT)
+        runCurrent()
+        host.emitPartial("Ready to inject")
+        runCurrent()
+        coordinator.beginEditing()
+        runCurrent()
+
+        coordinator.sendNow()
+        runCurrent()
+        assertEquals(listOf("prepare@0"), events)
+
+        advanceTimeBy(99L)
+        runCurrent()
+        assertEquals(listOf("prepare@0"), events)
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(listOf("prepare@0", "deliver:Ready to inject"), events)
+        assertTrue(coordinator.currentState.session is DictationState.Settling)
+    }
+
+    @Test
+    fun clearPrepareOverlayForDeliveryOnlyClearsMatchingHandler() = runTest {
+        val host = FakeAsrSessionHost()
+        val capture = FakeAudioCaptureSource()
+        val injector = FakeTextInjector()
+        val coordinator = createCoordinator(host, capture, injector)
+        val calls = mutableListOf<String>()
+        val oldHandler: suspend () -> Unit = { calls.add("old") }
+        val newHandler: suspend () -> Unit = { calls.add("new") }
+
+        coordinator.setPrepareOverlayForDelivery(oldHandler)
+        coordinator.setPrepareOverlayForDelivery(newHandler)
+        coordinator.clearPrepareOverlayForDelivery(oldHandler)
+
+        coordinator.prewarmActiveModel()
+        runCurrent()
+        coordinator.startSession(TriggerSource.VOICE_ASSISTANT)
+        runCurrent()
+        coordinator.beginEditing()
+        runCurrent()
+        coordinator.updateDraft("hello")
+        runCurrent()
+        coordinator.sendNow()
+        advanceTimeBy(DictationCoordinator.DELIVERY_SETTLE_DELAY_MS)
+        runCurrent()
+
+        assertEquals(listOf("new"), calls)
+    }
 }

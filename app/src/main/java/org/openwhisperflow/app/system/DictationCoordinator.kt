@@ -42,6 +42,7 @@ class DictationCoordinator(
     private val isReducedMotion: () -> Boolean = { false },
     private val onShowOverlay: () -> Unit = {},
     private val onHideOverlay: () -> Unit = {},
+    private val deliverySettleDelayMs: Long = DELIVERY_SETTLE_DELAY_MS,
 ) : OverlayBridge, AsrSessionListener {
 
     private val stateMachine = DictationStateMachine(clock = clock)
@@ -71,9 +72,21 @@ class DictationCoordinator(
     private var lastRawTail: String = ""
     private var lastAutocorrectSourceCommitted: String = ""
     private var lastCorrectedPrefix: Pair<String, String>? = null
+    @Volatile
+    private var prepareOverlayForDelivery: (suspend () -> Unit)? = null
 
     val currentState: DictationMachineState
         get() = stateMachine.state
+
+    fun setPrepareOverlayForDelivery(handler: (suspend () -> Unit)?) {
+        prepareOverlayForDelivery = handler
+    }
+
+    fun clearPrepareOverlayForDelivery(handler: suspend () -> Unit) {
+        if (prepareOverlayForDelivery === handler) {
+            prepareOverlayForDelivery = null
+        }
+    }
 
     fun updateDependencies(
         asrHost: AsrSessionHost = this.asrHost,
@@ -334,6 +347,18 @@ class DictationCoordinator(
     private fun deliverText(text: String) {
         val generation = sessionActiveGeneration
         scope.launch(mainDispatcher) {
+            val prepare = prepareOverlayForDelivery
+            if (prepare != null) {
+                try {
+                    prepare()
+                } catch (_: Throwable) {
+                    // Best-effort overlay focus release before injection.
+                }
+                if (deliverySettleDelayMs > 0L) {
+                    delay(deliverySettleDelayMs)
+                }
+            }
+            if (generation != sessionActiveGeneration) return@launch
             val result = try {
                 textInjector.deliver(text)
             } catch (_: Throwable) {
@@ -493,6 +518,7 @@ class DictationCoordinator(
 
     companion object {
         const val SILENCE_TICK_INTERVAL_MS = 100L
+        const val DELIVERY_SETTLE_DELAY_MS = TextDeliveryEngine.DELIVERY_SETTLE_DELAY_MS
         val DEFAULT_MODEL_ID = ModelId("cohere-nano-int8-official")
     }
 }

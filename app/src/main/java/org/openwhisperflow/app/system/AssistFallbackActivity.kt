@@ -7,6 +7,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
@@ -27,6 +28,9 @@ import org.openwhisperflow.app.ui.overlay.DynamicIslandOverlayContent
 class AssistFallbackActivity : ComponentActivity() {
 
     private var sawActiveSession = false
+    private val prepareForDeliveryHandler: suspend () -> Unit = {
+        releaseOverlayForDelivery()
+    }
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +83,7 @@ class AssistFallbackActivity : ComponentActivity() {
             }
         }
 
+        coordinator.setPrepareOverlayForDelivery(prepareForDeliveryHandler)
         coordinator.startSession(source)
 
         lifecycleScope.launch {
@@ -127,6 +132,23 @@ class AssistFallbackActivity : ComponentActivity() {
         super.onPause()
         if (isFinishing.not()) {
             appContainer.dictationCoordinator.onSystemDismissed()
+        }
+    }
+
+    override fun onDestroy() {
+        appContainer.dictationCoordinator.clearPrepareOverlayForDelivery(prepareForDeliveryHandler)
+        super.onDestroy()
+    }
+
+    private fun releaseOverlayForDelivery() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+        )
+        if (!isFinishing) {
+            finishSilently()
         }
     }
 

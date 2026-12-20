@@ -541,6 +541,19 @@ private fun IslandTranscriptArea(
                 style = placeholderStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = if (session is DictationState.Listening) {
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onBeginEdit,
+                        )
+                        .semantics { contentDescription = "Tap to edit transcript" }
+                } else {
+                    Modifier
+                },
             )
         }
     }

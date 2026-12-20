@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -46,6 +47,9 @@ class WhisperFlowVoiceInteractionSession(
     private var dismissJob: Job? = null
     private var editingWindowJob: Job? = null
     private var sessionShown = false
+    private val prepareForDeliveryHandler: suspend () -> Unit = {
+        releaseOverlayForDelivery()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -97,6 +101,7 @@ class WhisperFlowVoiceInteractionSession(
         sessionShown = true
 
         val coordinator = context.appContainer.dictationCoordinator
+        coordinator.setPrepareOverlayForDelivery(prepareForDeliveryHandler)
         dismissJob?.cancel()
         editingWindowJob?.cancel()
         coordinator.startSession(TriggerSource.VOICE_ASSISTANT)
@@ -130,7 +135,9 @@ class WhisperFlowVoiceInteractionSession(
         editingWindowJob?.cancel()
         editingWindowJob = null
         lifecycleOwner.onStop()
-        context.appContainer.dictationCoordinator.onSystemDismissed()
+        val coordinator = context.appContainer.dictationCoordinator
+        coordinator.clearPrepareOverlayForDelivery(prepareForDeliveryHandler)
+        coordinator.onSystemDismissed()
         super.onHide()
     }
 
@@ -138,9 +145,26 @@ class WhisperFlowVoiceInteractionSession(
         sessionShown = false
         dismissJob?.cancel()
         editingWindowJob?.cancel()
+        context.appContainer.dictationCoordinator.clearPrepareOverlayForDelivery(prepareForDeliveryHandler)
         sessionScope.cancel()
         lifecycleOwner.onDestroy()
         super.onDestroy()
+    }
+
+    private fun releaseOverlayForDelivery() {
+        val w = window?.window
+        if (w != null) {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(w.decorView.windowToken, 0)
+            w.addFlags(
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            )
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        }
+        if (sessionShown) {
+            hide()
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -156,6 +180,7 @@ class WhisperFlowVoiceInteractionSession(
         if (isEditing) {
             w.clearFlags(
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             )
@@ -164,6 +189,7 @@ class WhisperFlowVoiceInteractionSession(
                     WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE,
             )
         } else {
+            w.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
             w.addFlags(
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
