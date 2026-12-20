@@ -3,6 +3,7 @@ package org.openwhisperflow.app.ui.app
 import org.openwhisperflow.app.core.InstalledModelState
 import org.openwhisperflow.app.core.ModelId
 import org.openwhisperflow.app.core.ModelSpec
+import org.openwhisperflow.app.core.OverlayPresentationMode
 import org.openwhisperflow.app.core.Quantization
 import java.util.Locale
 
@@ -48,6 +49,10 @@ data class HomeUiState(
     val assistantReady: Boolean = false,
     val accessibilityReady: Boolean = false,
     val keepPrewarmed: Boolean = true,
+    val overlayPresentationMode: OverlayPresentationMode = OverlayPresentationMode.FULL_SCREEN,
+    val notificationsReady: Boolean = true,
+    val liveUpdatesPromoted: Boolean = false,
+    val isLiveUpdatesPromotionSupported: Boolean = false,
 )
 
 data class ModelRowItem(

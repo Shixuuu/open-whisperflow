@@ -1,6 +1,7 @@
 package org.openwhisperflow.app
 
 import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,6 +45,12 @@ class MainActivity : ComponentActivity() {
                     vm.refreshSetupStatus()
                 }
 
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) {
+                    vm.refreshSetupStatus()
+                }
+
                 val folderPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.OpenDocumentTree(),
                 ) { uri ->
@@ -82,6 +89,17 @@ class MainActivity : ComponentActivity() {
                         startActivity(setupChecker.createAccessibilitySettingsIntent())
                     },
                     onToggleKeepPrewarmed = vm::toggleKeepPrewarmed,
+                    onSelectOverlayMode = vm::selectOverlayPresentationMode,
+                    onRequestNotifications = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            startActivity(setupChecker.buildLiveUpdateSettingsIntent(this))
+                        }
+                    },
+                    onOpenLiveUpdateSettings = {
+                        startActivity(setupChecker.buildLiveUpdateSettingsIntent(this))
+                    },
                     onSelectModelsSegment = vm::selectModelsSegment,
                     onDownloadCurated = vm::downloadModel,
                     onActivateModel = vm::activateModel,

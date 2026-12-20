@@ -3,6 +3,7 @@ package org.openwhisperflow.app.system
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
@@ -24,8 +25,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.openwhisperflow.app.appContainer
+import org.openwhisperflow.app.core.OverlayPresentationMode
 import org.openwhisperflow.app.core.TriggerSource
 import org.openwhisperflow.app.ui.overlay.DictationOverlayContent
+import org.openwhisperflow.app.ui.overlay.DynamicIslandOverlayContent
 
 class WhisperFlowVoiceInteractionSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession =
@@ -62,14 +65,25 @@ class WhisperFlowVoiceInteractionSession(
             setContent {
                 val uiState by coordinator.uiState.collectAsState()
                 val audioMeter by coordinator.audioMeter.collectAsState()
-                DictationOverlayContent(
-                    state = uiState,
-                    audioMeter = audioMeter,
-                    onSend = coordinator::sendNow,
-                    onCancel = coordinator::cancelSession,
-                    onBeginEdit = coordinator::beginEditing,
-                    onDraftChanged = coordinator::updateDraft,
-                )
+                val presentationMode by container.overlayPresentationMode.collectAsState()
+                when (presentationMode) {
+                    OverlayPresentationMode.DYNAMIC_ISLAND -> DynamicIslandOverlayContent(
+                        state = uiState,
+                        audioMeter = audioMeter,
+                        onSend = coordinator::sendNow,
+                        onCancel = coordinator::cancelSession,
+                        onBeginEdit = coordinator::beginEditing,
+                        onDraftChanged = coordinator::updateDraft,
+                    )
+                    OverlayPresentationMode.FULL_SCREEN -> DictationOverlayContent(
+                        state = uiState,
+                        audioMeter = audioMeter,
+                        onSend = coordinator::sendNow,
+                        onCancel = coordinator::cancelSession,
+                        onBeginEdit = coordinator::beginEditing,
+                        onDraftChanged = coordinator::updateDraft,
+                    )
+                }
             }
         }
     }
@@ -160,6 +174,21 @@ class WhisperFlowVoiceInteractionSession(
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         w.statusBarColor = Color.TRANSPARENT
         w.navigationBarColor = Color.TRANSPARENT
+        applyDisplayCutoutMode(w)
         WindowCompat.setDecorFitsSystemWindows(w, false)
+    }
+
+    private fun applyDisplayCutoutMode(window: android.view.Window) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
     }
 }

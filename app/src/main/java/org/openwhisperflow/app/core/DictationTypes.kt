@@ -74,6 +74,11 @@ enum class TriggerSource {
     IN_APP_TEST,
 }
 
+enum class OverlayPresentationMode {
+    FULL_SCREEN,
+    DYNAMIC_ISLAND,
+}
+
 enum class FlushReason {
     USER_SEND,
     SILENCE_TIMEOUT,

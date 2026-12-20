@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -16,8 +17,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.openwhisperflow.app.appContainer
+import org.openwhisperflow.app.core.OverlayPresentationMode
 import org.openwhisperflow.app.core.TriggerSource
 import org.openwhisperflow.app.ui.overlay.DictationOverlayContent
+import org.openwhisperflow.app.ui.overlay.DynamicIslandOverlayContent
 
 class AssistFallbackActivity : ComponentActivity() {
 
@@ -38,9 +41,11 @@ class AssistFallbackActivity : ComponentActivity() {
         )
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
+        applyDisplayCutoutMode(window)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        val coordinator = appContainer.dictationCoordinator
+        val container = appContainer
+        val coordinator = container.dictationCoordinator
         val source = if (intent?.getStringExtra(EXTRA_TRIGGER_SOURCE) == SOURCE_IN_APP_TEST) {
             TriggerSource.IN_APP_TEST
         } else {
@@ -50,14 +55,25 @@ class AssistFallbackActivity : ComponentActivity() {
         setContent {
             val uiState by coordinator.uiState.collectAsState()
             val audioMeter by coordinator.audioMeter.collectAsState()
-            DictationOverlayContent(
-                state = uiState,
-                audioMeter = audioMeter,
-                onSend = coordinator::sendNow,
-                onCancel = coordinator::cancelSession,
-                onBeginEdit = coordinator::beginEditing,
-                onDraftChanged = coordinator::updateDraft,
-            )
+            val presentationMode by container.overlayPresentationMode.collectAsState()
+            when (presentationMode) {
+                OverlayPresentationMode.DYNAMIC_ISLAND -> DynamicIslandOverlayContent(
+                    state = uiState,
+                    audioMeter = audioMeter,
+                    onSend = coordinator::sendNow,
+                    onCancel = coordinator::cancelSession,
+                    onBeginEdit = coordinator::beginEditing,
+                    onDraftChanged = coordinator::updateDraft,
+                )
+                OverlayPresentationMode.FULL_SCREEN -> DictationOverlayContent(
+                    state = uiState,
+                    audioMeter = audioMeter,
+                    onSend = coordinator::sendNow,
+                    onCancel = coordinator::cancelSession,
+                    onBeginEdit = coordinator::beginEditing,
+                    onDraftChanged = coordinator::updateDraft,
+                )
+            }
         }
 
         coordinator.startSession(source)
@@ -96,6 +112,20 @@ class AssistFallbackActivity : ComponentActivity() {
         super.onPause()
         if (isFinishing.not()) {
             appContainer.dictationCoordinator.onSystemDismissed()
+        }
+    }
+
+    private fun applyDisplayCutoutMode(window: android.view.Window) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
     }
 

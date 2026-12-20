@@ -2,6 +2,7 @@ package org.openwhisperflow.app.ui.app
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -22,6 +23,7 @@ import org.openwhisperflow.app.core.EngineState
 import org.openwhisperflow.app.core.InstalledModelState
 import org.openwhisperflow.app.core.ModelId
 import org.openwhisperflow.app.core.ModelSpec
+import org.openwhisperflow.app.core.OverlayPresentationMode
 import org.openwhisperflow.app.core.Quantization
 import org.openwhisperflow.app.models.DefaultModelRepository
 import org.openwhisperflow.app.models.HfModelSummary
@@ -81,7 +83,10 @@ class MainViewModel(
                     activeId = activeId,
                     engine = overlayState.engine,
                     keepPrewarmed = keepPrewarmed,
+                    overlayPresentationMode = OverlayPresentationMode.FULL_SCREEN,
                 )
+            }.combine(appContainer.overlayPresentationMode) { snapshot, mode ->
+                snapshot.copy(overlayPresentationMode = mode)
             }.combine(_setupStatus) { snapshot, setup ->
                 snapshot to setup
             }.collect { (snapshot, setup) ->
@@ -148,6 +153,10 @@ class MainViewModel(
             assistantReady = setup.isDefaultAssistant,
             accessibilityReady = setup.isAccessibilityEnabled,
             keepPrewarmed = snapshot.keepPrewarmed,
+            overlayPresentationMode = snapshot.overlayPresentationMode,
+            notificationsReady = setup.hasNotificationPermission,
+            liveUpdatesPromoted = setup.canPostPromotedNotifications,
+            isLiveUpdatesPromotionSupported = Build.VERSION.SDK_INT >= 36,
         )
     }
 
@@ -205,6 +214,10 @@ class MainViewModel(
 
     fun toggleKeepPrewarmed(enabled: Boolean) {
         appContainer.setKeepPrewarmed(enabled)
+    }
+
+    fun selectOverlayPresentationMode(mode: OverlayPresentationMode) {
+        appContainer.setOverlayPresentationMode(mode)
     }
 
     fun downloadActiveModel() {
@@ -523,6 +536,7 @@ class MainViewModel(
         val activeId: ModelId?,
         val engine: EngineState,
         val keepPrewarmed: Boolean,
+        val overlayPresentationMode: OverlayPresentationMode,
     )
 
     companion object {

@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.openwhisperflow.app.core.ModelId
+import org.openwhisperflow.app.core.OverlayPresentationMode
 import org.openwhisperflow.app.ui.theme.WhisperFlowTheme
 
 @Composable
@@ -33,6 +34,9 @@ fun OpenWhisperFlowShell(
     onOpenAssistantSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onToggleKeepPrewarmed: (Boolean) -> Unit,
+    onSelectOverlayMode: (OverlayPresentationMode) -> Unit = {},
+    onRequestNotifications: () -> Unit = {},
+    onOpenLiveUpdateSettings: () -> Unit = {},
     onSelectModelsSegment: (ModelsSegment) -> Unit,
     onDownloadCurated: (ModelId) -> Unit,
     onActivateModel: (ModelId) -> Unit,
@@ -114,6 +118,9 @@ fun OpenWhisperFlowShell(
                     onOpenAssistantSettings = onOpenAssistantSettings,
                     onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                     onToggleKeepPrewarmed = onToggleKeepPrewarmed,
+                    onSelectOverlayMode = onSelectOverlayMode,
+                    onRequestNotifications = onRequestNotifications,
+                    onOpenLiveUpdateSettings = onOpenLiveUpdateSettings,
                 )
 
                 AppTab.MODELS -> ModelsScreen(

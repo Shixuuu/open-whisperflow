@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.openwhisperflow.app.asr.AudioCaptureController
 import org.openwhisperflow.app.asr.SherpaOnnxAsrEngine
@@ -19,6 +20,7 @@ import org.openwhisperflow.app.autocorrect.AutocorrectModelCatalog
 import org.openwhisperflow.app.autocorrect.ContextualAutocorrectEngine
 import org.openwhisperflow.app.core.FloatRingBuffer
 import org.openwhisperflow.app.core.ModelRepository
+import org.openwhisperflow.app.core.OverlayPresentationMode
 import org.openwhisperflow.app.core.TextInjector
 import org.openwhisperflow.app.models.DefaultModelRepository
 import org.openwhisperflow.app.models.EncryptedTokenStore
@@ -27,6 +29,7 @@ import org.openwhisperflow.app.models.LocalModelImporter
 import org.openwhisperflow.app.models.ModelDownloader
 import org.openwhisperflow.app.models.TokenStore
 import org.openwhisperflow.app.system.DictationCoordinator
+import org.openwhisperflow.app.system.LiveUpdateIslandNotifier
 import org.openwhisperflow.app.system.SherpaAsrSessionHost
 import org.openwhisperflow.app.system.SherpaAudioCaptureAdapter
 import org.openwhisperflow.app.system.SystemSetupChecker
@@ -66,6 +69,11 @@ class AppContainer(context: Context) {
     private val _keepPrewarmed = MutableStateFlow(prefs.getBoolean(KEY_KEEP_PREWARMED, true))
     val keepPrewarmed: StateFlow<Boolean> = _keepPrewarmed.asStateFlow()
 
+    private val _overlayPresentationMode = MutableStateFlow(readOverlayPresentationMode())
+    val overlayPresentationMode: StateFlow<OverlayPresentationMode> = _overlayPresentationMode.asStateFlow()
+
+    val liveUpdateNotifier = LiveUpdateIslandNotifier(context = appContext)
+
     val dictationCoordinator: DictationCoordinator = DictationCoordinator(
         asrHost = SherpaAsrSessionHost(
             engine = asrEngine,
@@ -95,6 +103,16 @@ class AppContainer(context: Context) {
             val dir = companionAutocorrectDir()
             if (autocorrectEngine.isModelInstalled(dir)) {
                 autocorrectEngine.loadFromDirectory(dir)
+            }
+        }
+        appScope.launch {
+            combine(
+                dictationCoordinator.uiState,
+                _overlayPresentationMode,
+            ) { uiState, mode ->
+                uiState to mode
+            }.collect { (uiState, mode) ->
+                liveUpdateNotifier.update(uiState, mode)
             }
         }
     }
@@ -149,6 +167,17 @@ class AppContainer(context: Context) {
         }
     }
 
+    fun setOverlayPresentationMode(mode: OverlayPresentationMode) {
+        _overlayPresentationMode.value = mode
+        prefs.edit().putString(KEY_OVERLAY_PRESENTATION_MODE, mode.name).apply()
+    }
+
+    private fun readOverlayPresentationMode(): OverlayPresentationMode {
+        val raw = prefs.getString(KEY_OVERLAY_PRESENTATION_MODE, null)
+        return OverlayPresentationMode.entries.firstOrNull { it.name == raw }
+            ?: OverlayPresentationMode.FULL_SCREEN
+    }
+
     private fun readReducedMotion(context: Context): Boolean = try {
         Settings.Global.getFloat(
             context.contentResolver,
@@ -162,6 +191,7 @@ class AppContainer(context: Context) {
     companion object {
         private const val PREFS_NAME = "open_whisperflow_prefs"
         private const val KEY_KEEP_PREWARMED = "keep_prewarmed"
+        private const val KEY_OVERLAY_PRESENTATION_MODE = "overlay_presentation_mode"
         const val COMPANION_AUTOCORRECT_DIR_NAME = "coedit-small-gec-int8"
     }
 }

@@ -14,6 +14,8 @@ class SystemManifestAndSetupTest {
         val content = manifestFile.readText()
 
         assertTrue(content.contains("android.permission.RECORD_AUDIO"))
+        assertTrue(content.contains("android.permission.POST_NOTIFICATIONS"))
+        assertTrue(content.contains("android.permission.POST_PROMOTED_NOTIFICATIONS"))
         assertTrue(content.contains("android:name=\".OpenWhisperFlowApp\""))
         assertTrue(content.contains("android:name=\".system.WhisperFlowVoiceInteractionService\""))
         assertTrue(content.contains("android.permission.BIND_VOICE_INTERACTION"))
@@ -25,6 +27,9 @@ class SystemManifestAndSetupTest {
         assertTrue(content.contains("android:name=\".system.WhisperFlowAccessibilityService\""))
         assertTrue(content.contains("android.permission.BIND_ACCESSIBILITY_SERVICE"))
         assertTrue(content.contains("@xml/accessibility_service_config"))
+        assertTrue(content.contains("android:name=\".system.LiveUpdateActionReceiver\""))
+        assertTrue(content.contains("org.openwhisperflow.app.action.LIVE_UPDATE_SEND"))
+        assertTrue(content.contains("org.openwhisperflow.app.action.LIVE_UPDATE_CANCEL"))
         assertFalse(content.contains("SYSTEM_ALERT_WINDOW"))
     }
 

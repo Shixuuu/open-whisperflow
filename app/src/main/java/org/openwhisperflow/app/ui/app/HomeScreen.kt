@@ -1,7 +1,11 @@
 package org.openwhisperflow.app.ui.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -28,14 +33,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.openwhisperflow.app.core.OverlayPresentationMode
 import org.openwhisperflow.app.ui.theme.WhisperFlowTheme
 
 @Composable
@@ -49,6 +61,9 @@ fun HomeScreen(
     onOpenAssistantSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onToggleKeepPrewarmed: (Boolean) -> Unit,
+    onSelectOverlayMode: (OverlayPresentationMode) -> Unit = {},
+    onRequestNotifications: () -> Unit = {},
+    onOpenLiveUpdateSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = WhisperFlowTheme.colors
@@ -104,6 +119,19 @@ fun HomeScreen(
             style = typography.meta,
             color = colors.textSecondary,
             modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
+
+        Spacer(Modifier.height(24.dp))
+        SectionHeader(title = "Overlay Style")
+        Spacer(Modifier.height(8.dp))
+        OverlayStyleCard(
+            selectedMode = state.overlayPresentationMode,
+            notificationsReady = state.notificationsReady,
+            liveUpdatesPromoted = state.liveUpdatesPromoted,
+            promotionSupported = state.isLiveUpdatesPromotionSupported,
+            onSelectMode = onSelectOverlayMode,
+            onRequestNotifications = onRequestNotifications,
+            onOpenLiveUpdateSettings = onOpenLiveUpdateSettings,
         )
 
         Spacer(Modifier.height(28.dp))
@@ -452,6 +480,160 @@ private fun SetupRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun OverlayStyleCard(
+    selectedMode: OverlayPresentationMode,
+    notificationsReady: Boolean,
+    liveUpdatesPromoted: Boolean,
+    promotionSupported: Boolean,
+    onSelectMode: (OverlayPresentationMode) -> Unit,
+    onRequestNotifications: () -> Unit,
+    onOpenLiveUpdateSettings: () -> Unit,
+) {
+    val colors = WhisperFlowTheme.colors
+    val typography = WhisperFlowTheme.typography
+    val subtitle = when (selectedMode) {
+        OverlayPresentationMode.FULL_SCREEN -> "Liquid blue edge wave"
+        OverlayPresentationMode.DYNAMIC_ISLAND ->
+            "Astryx pill + native Android 16 / OriginOS Live Updates"
+    }
+    val needsNotificationPermission =
+        selectedMode == OverlayPresentationMode.DYNAMIC_ISLAND && !notificationsReady
+    val needsPromotionSettings =
+        selectedMode == OverlayPresentationMode.DYNAMIC_ISLAND &&
+            notificationsReady &&
+            promotionSupported &&
+            !liveUpdatesPromoted
+
+    HairlineCard(contentPadding = PaddingValues(14.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.surfaceSubtle)
+                .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            OverlayModeSegment(
+                label = "Full-Screen",
+                selected = selectedMode == OverlayPresentationMode.FULL_SCREEN,
+                onClick = { onSelectMode(OverlayPresentationMode.FULL_SCREEN) },
+                modifier = Modifier.weight(1f),
+            )
+            OverlayModeSegment(
+                label = "Dynamic Island",
+                selected = selectedMode == OverlayPresentationMode.DYNAMIC_ISLAND,
+                onClick = { onSelectMode(OverlayPresentationMode.DYNAMIC_ISLAND) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = subtitle,
+            style = typography.meta,
+            color = colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (needsNotificationPermission || needsPromotionSettings) {
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(thickness = 1.dp, color = colors.border)
+            Spacer(Modifier.height(10.dp))
+            val actionTitle = if (needsNotificationPermission) {
+                "Enable notifications for Live Updates"
+            } else {
+                "Allow Live Updates in Android settings"
+            }
+            val actionLabel = if (needsNotificationPermission) "Allow" else "Enable"
+            val onAction = if (needsNotificationPermission) {
+                onRequestNotifications
+            } else {
+                onOpenLiveUpdateSettings
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onAction)
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusDot(color = colors.warning, size = 6.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = actionTitle,
+                    style = typography.meta,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = typography.meta,
+                        color = colors.accent,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowForward,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverlayModeSegment(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = WhisperFlowTheme.colors
+    val shape = RoundedCornerShape(6.dp)
+    val bg = when {
+        selected && colors.isDark -> colors.surfaceHover
+        selected -> colors.canvas
+        else -> Color.Transparent
+    }
+    val stroke = if (selected) colors.borderStrong else Color.Transparent
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, stroke, shape)
+            .semantics { this.selected = selected }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = true, color = colors.surfaceHover),
+                role = Role.Tab,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = if (selected) {
+                WhisperFlowTheme.typography.bodyMedium
+            } else {
+                WhisperFlowTheme.typography.body
+            },
+            color = if (selected) colors.textPrimary else colors.textSecondary,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

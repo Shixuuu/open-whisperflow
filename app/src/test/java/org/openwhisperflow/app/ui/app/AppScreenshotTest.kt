@@ -12,6 +12,7 @@ import org.openwhisperflow.app.core.InstalledModelState
 import org.openwhisperflow.app.core.ModelId
 import org.openwhisperflow.app.core.ModelOrigin
 import org.openwhisperflow.app.core.ModelSpec
+import org.openwhisperflow.app.core.OverlayPresentationMode
 import org.openwhisperflow.app.core.Quantization
 import org.openwhisperflow.app.ui.theme.WhisperFlowTheme
 import org.robolectric.RobolectricTestRunner
@@ -51,6 +52,8 @@ class AppScreenshotTest {
                     homeState = sampleHomePrewarmed().copy(
                         accessibilityReady = false,
                         assistantReady = true,
+                        overlayPresentationMode = OverlayPresentationMode.DYNAMIC_ISLAND,
+                        notificationsReady = false,
                     ),
                     modelsState = sampleModelsCurated(),
                 )
