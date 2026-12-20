@@ -8,6 +8,7 @@ internal object OverlayPalette {
     val WaveBrightCrest = Color(0xFF3B82F6)
     val WavePeakGlow = Color(0xFF60A5FA)
     val WaveShimmerTip = Color(0xFF93C5FD)
+    val WaveIceHighlight = Color(0xFFDBEAFE)
 
     val BottomScrimTop = Color.Transparent
     val BottomScrimSoft = Color(0x470A0E1A)

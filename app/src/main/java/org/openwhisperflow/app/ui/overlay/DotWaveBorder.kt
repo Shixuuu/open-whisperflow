@@ -1,5 +1,7 @@
 package org.openwhisperflow.app.ui.overlay
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -12,17 +14,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+
+internal val ASCII_DENSITY_RAMP = charArrayOf(
+    '-',
+    '=',
+    '+',
+    '*',
+    '#',
+    '%',
+)
 
 internal data class PerimeterPoint(
     val x: Float,
@@ -32,12 +49,11 @@ internal data class PerimeterPoint(
     val u: Float,
 )
 
-internal data class DotSample(
+internal data class AsciiCellSample(
+    val glyph: Char,
     val intensity: Float,
-    val radiusPx: Float,
     val alpha: Float,
     val color: Color,
-    val drawGlow: Boolean,
 )
 
 enum class WaveBorderMode {
@@ -51,51 +67,126 @@ enum class WaveBorderMode {
 internal fun computeWaveHeight(u: Float, phase: Float): Float {
     val twoPi = (2.0 * PI).toFloat()
     val primary = sin(twoPi * (u * 3f - phase))
-    val secondary = sin(twoPi * (u * 7f + phase * 1.4f))
-    val ripple = sin(twoPi * (u * 13f - phase * 2.1f))
-    val raw = 0.56f * primary + 0.30f * secondary + 0.14f * ripple
+    val secondary = sin(twoPi * (u * 6f + phase * 1.35f))
+    val ripple = sin(twoPi * (u * 10f - phase * 1.9f))
+    val raw = 0.60f * primary + 0.28f * secondary + 0.12f * ripple
     return ((raw + 1f) * 0.5f).coerceIn(0f, 1f)
 }
 
 internal fun colorForIntensity(intensity: Float): Color {
     val t = intensity.coerceIn(0f, 1f)
     return when {
-        t < 0.28f -> lerp(OverlayPalette.WaveDeepEdge, OverlayPalette.WaveCore, t / 0.28f)
-        t < 0.58f -> lerp(OverlayPalette.WaveCore, OverlayPalette.WaveBrightCrest, (t - 0.28f) / 0.30f)
-        t < 0.84f -> lerp(OverlayPalette.WaveBrightCrest, OverlayPalette.WavePeakGlow, (t - 0.58f) / 0.26f)
-        else -> lerp(OverlayPalette.WavePeakGlow, OverlayPalette.WaveShimmerTip, (t - 0.84f) / 0.16f)
+        t < 0.30f -> lerp(OverlayPalette.WaveDeepEdge, OverlayPalette.WaveCore, t / 0.30f)
+        t < 0.62f -> lerp(OverlayPalette.WaveCore, OverlayPalette.WaveBrightCrest, (t - 0.30f) / 0.32f)
+        t < 0.86f -> lerp(OverlayPalette.WaveBrightCrest, OverlayPalette.WavePeakGlow, (t - 0.62f) / 0.24f)
+        else -> lerp(OverlayPalette.WavePeakGlow, OverlayPalette.WaveShimmerTip, (t - 0.86f) / 0.14f)
     }
 }
 
-internal fun computeDotSample(
-    rowIndex: Int,
-    rowCount: Int,
+internal fun glyphForDensity(density: Float, ramp: CharArray = ASCII_DENSITY_RAMP): Char {
+    if (ramp.isEmpty()) return ' '
+    val clamped = density.coerceIn(0f, 0.9999f)
+    val index = (clamped * ramp.size).toInt().coerceIn(0, ramp.lastIndex)
+    return ramp[index]
+}
+
+/**
+ * Computes inward distance from a rounded rectangle occupying [0, width] x [0, height].
+ * Zero at the rounded edge, positive toward the screen center, negative outside rounded corners.
+ */
+internal fun roundedRectInwardDistance(
+    x: Float,
+    y: Float,
+    width: Float,
+    height: Float,
+    cornerRadius: Float,
+): Float {
+    val halfW = width * 0.5f
+    val halfH = height * 0.5f
+    val r = cornerRadius.coerceIn(0f, min(halfW, halfH))
+    val qx = abs(x - halfW) - (halfW - r)
+    val qy = abs(y - halfH) - (halfH - r)
+    val outside = hypot(max(qx, 0f), max(qy, 0f))
+    val inside = min(max(qx, qy), 0f)
+    val signedDist = outside + inside - r
+    return -signedDist
+}
+
+/**
+ * Continuous seam-free perimeter coordinate u in [0, 1) around a screen rectangle.
+ * Uses aspect-scaled arc length so wave crests have uniform physical wavelength on all 4 edges.
+ */
+internal fun perimeterCoordU(
+    x: Float,
+    y: Float,
+    width: Float,
+    height: Float,
+): Float {
+    val safeW = width.coerceAtLeast(1f)
+    val safeH = height.coerceAtLeast(1f)
+    val distTop = y
+    val distBottom = safeH - y
+    val distLeft = x
+    val distRight = safeW - x
+    val minDist = min(min(distTop, distBottom), min(distLeft, distRight))
+    val totalPerimeter = 2f * (safeW + safeH)
+
+    val s = when (minDist) {
+        distTop -> x.coerceIn(0f, safeW)
+        distRight -> safeW + y.coerceIn(0f, safeH)
+        distBottom -> safeW + safeH + (safeW - x).coerceIn(0f, safeW)
+        else -> 2f * safeW + safeH + (safeH - y).coerceIn(0f, safeH)
+    }
+    return (s / totalPerimeter).coerceIn(0f, 0.99999f)
+}
+
+internal fun computeWaveReachPx(
+    baseDepthPx: Float,
+    dynamicDepthPx: Float,
     waveHeight: Float,
     amplitude: Float,
-    minRadiusPx: Float,
-    maxRadiusPx: Float,
+): Float {
+    val amp = amplitude.coerceIn(0f, 1f)
+    val wh = waveHeight.coerceIn(0f, 1f)
+    val shapedWave = wh.pow(1.18f)
+    return baseDepthPx + dynamicDepthPx * (0.28f + 0.72f * amp) * (0.14f + 0.86f * shapedWave)
+}
+
+internal fun computeAsciiCellSample(
+    inwardDistPx: Float,
+    waveReachPx: Float,
+    waveHeight: Float,
+    amplitude: Float,
     globalAlphaScale: Float = 1f,
-): DotSample? {
-    val rowRatio = if (rowCount <= 1) 0f else rowIndex.toFloat() / (rowCount - 1).toFloat()
-    val reach = (0.34f + amplitude * 0.86f) * (0.48f + 0.72f * waveHeight)
-    val depthSignal = (reach - rowRatio * 0.85f).coerceIn(0f, 1f)
-    if (depthSignal < 0.08f) return null
+    ramp: CharArray = ASCII_DENSITY_RAMP,
+): AsciiCellSample? {
+    if (waveReachPx <= 0.5f || inwardDistPx > waveReachPx) return null
 
-    val falloff = (1f - rowRatio * 0.54f).coerceIn(0.30f, 1f)
-    val shaped = depthSignal.pow(0.82f)
-    val intensity = (shaped * (0.42f + 0.44f * waveHeight) + amplitude * 0.22f)
+    val clampedDist = inwardDistPx.coerceAtLeast(0f)
+    val t = (clampedDist / waveReachPx).coerceIn(0f, 1f) // 0 = outer edge, 1 = inner crest
+    val edgeStrength = (1f - t).pow(1.15f)
+    if (edgeStrength < 0.06f) return null
+
+    val amp = amplitude.coerceIn(0f, 1f)
+    val density = (edgeStrength * (0.78f + 0.22f * amp) + (1f - t) * waveHeight * 0.14f)
         .coerceIn(0f, 1f)
-    val alpha = ((0.24f + 0.74f * shaped * falloff) * globalAlphaScale).coerceIn(0f, 0.96f)
-    if (alpha < 0.06f) return null
+    val intensity = (edgeStrength * 0.66f + waveHeight * 0.20f + amp * 0.14f)
+        .coerceIn(0f, 1f)
+    val alpha = (edgeStrength * (0.44f + 0.48f * amp) * globalAlphaScale)
+        .coerceIn(0f, 0.92f)
+    if (alpha < 0.05f) return null
 
-    val radiusPx = minRadiusPx + (maxRadiusPx - minRadiusPx) *
-        (0.30f + 0.70f * shaped) * (0.74f + 0.26f * amplitude)
-    return DotSample(
+    // Deep crisp electric blue right at edge -> luminous soft ice-blue toward the crest.
+    val edgeColor = lerp(
+        OverlayPalette.WaveIceHighlight,
+        colorForIntensity(1f - intensity * 0.82f),
+        (0.28f + 0.72f * edgeStrength).coerceIn(0f, 1f),
+    )
+    return AsciiCellSample(
+        glyph = glyphForDensity(density, ramp),
         intensity = intensity,
-        radiusPx = radiusPx,
         alpha = alpha,
-        color = colorForIntensity(intensity),
-        drawGlow = intensity > 0.78f && rowIndex == 0 && globalAlphaScale > 0.4f,
+        color = edgeColor,
     )
 }
 
@@ -186,8 +277,8 @@ fun DotWaveBorder(
     isReducedMotion: Boolean,
     modifier: Modifier = Modifier,
     animationTimeMsOverride: Long? = null,
-    edgeInset: Dp = 5.dp,
-    cornerRadius: Dp = 32.dp,
+    edgeInset: Dp = 0.dp,
+    cornerRadius: Dp = 26.dp,
 ) {
     var liveTimeSec by remember { mutableFloatStateOf(0f) }
 
@@ -204,19 +295,19 @@ fun DotWaveBorder(
     val targetAmplitude = when (mode) {
         WaveBorderMode.IDLE -> 0.14f
         WaveBorderMode.LISTENING -> if (isSpeechActive) {
-            (0.45f + rmsNormalized * 0.55f).coerceIn(0.45f, 1f)
+            (0.46f + rmsNormalized * 0.54f).coerceIn(0.46f, 1f)
         } else {
-            (0.18f + rmsNormalized * 0.65f).coerceIn(0.18f, 0.72f)
+            (0.18f + rmsNormalized * 0.62f).coerceIn(0.18f, 0.72f)
         }
-        WaveBorderMode.SPEAKING -> (0.58f + rmsNormalized * 0.42f).coerceIn(0.58f, 1f)
-        WaveBorderMode.FINALIZING -> 0.34f
+        WaveBorderMode.SPEAKING -> (0.62f + rmsNormalized * 0.38f).coerceIn(0.62f, 1f)
+        WaveBorderMode.FINALIZING -> 0.36f
         WaveBorderMode.SETTLING -> 0.16f
     }
 
     val animatedAmplitude by animateFloatAsState(
         targetValue = targetAmplitude,
         animationSpec = tween(durationMillis = if (isSpeechActive) 90 else 240),
-        label = "dotWaveAmplitude",
+        label = "asciiWaveAmplitude",
     )
 
     val effectiveTimeSec = if (animationTimeMsOverride != null) {
@@ -232,107 +323,198 @@ fun DotWaveBorder(
     }
 
     val globalAlphaScale = when (mode) {
-        WaveBorderMode.SETTLING -> 0.45f
+        WaveBorderMode.SETTLING -> 0.44f
         WaveBorderMode.FINALIZING -> 0.78f
+        WaveBorderMode.IDLE -> 0.72f
         else -> 1f
     }
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val insetPx = edgeInset.toPx()
-        val spacingPx = 7.8.dp.toPx()
-        val rowPitchPx = 7.0.dp.toPx()
-        val minRadiusPx = 1.15.dp.toPx()
-        val maxRadiusPx = 3.1.dp.toPx()
-        val cornerPx = cornerRadius.toPx()
+    val glyphPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+            isSubpixelText = true
+        }
+    }
 
-        val perimeter = buildRoundedRectPerimeter(
-            left = insetPx,
-            top = insetPx,
-            right = size.width - insetPx,
-            bottom = size.height - insetPx,
-            cornerRadius = cornerPx,
-            spacingPx = spacingPx,
-        )
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
+
+        val insetPx = edgeInset.toPx()
+        val cornerPx = cornerRadius.toPx()
+        val baseDepthPx = when (mode) {
+            WaveBorderMode.SPEAKING -> 10.dp.toPx()
+            WaveBorderMode.FINALIZING -> 8.dp.toPx()
+            WaveBorderMode.SETTLING -> 5.dp.toPx()
+            else -> 6.dp.toPx()
+        }
+        val dynamicDepthPx = when (mode) {
+            WaveBorderMode.SPEAKING -> 40.dp.toPx()
+            WaveBorderMode.FINALIZING -> 16.dp.toPx()
+            WaveBorderMode.SETTLING -> 8.dp.toPx()
+            else -> 18.dp.toPx()
+        }
 
         val breath = if (isReducedMotion) {
             0.5f
         } else {
-            (sin(effectiveTimeSec * 2.1f) * 0.5f + 0.5f)
+            sin(effectiveTimeSec * 2.0f) * 0.5f + 0.5f
         }
 
         val phase = if (isReducedMotion) {
             0.12f
         } else {
             val speed = when (mode) {
-                WaveBorderMode.SPEAKING -> 0.62f
-                WaveBorderMode.FINALIZING -> 0.90f
-                else -> 0.24f + effectiveAmplitude * 0.34f
+                WaveBorderMode.SPEAKING -> 0.54f
+                WaveBorderMode.FINALIZING -> 0.78f
+                else -> 0.22f + effectiveAmplitude * 0.30f
             }
             (effectiveTimeSec * speed) % 1f
         }
 
-        val speechWaveMod = if (isReducedMotion) {
+        val waveAmp = if (isReducedMotion) {
             effectiveAmplitude
         } else {
             (effectiveAmplitude * (0.90f + 0.14f * breath)).coerceIn(0.12f, 1f)
         }
 
-        val rowCount = when {
-            isReducedMotion -> 3
-            speechWaveMod > 0.50f -> 5
-            speechWaveMod > 0.28f -> 4
-            else -> 3
+        // Layer 1: Silky continuous transparent blue gradient wash hugging all 4 edges.
+        // Extends softly beyond the ASCII wave crest (1.32x) so glyphs dissolve effortlessly
+        // into translucent electric blue with ZERO corner seams or empty gaps.
+        val perimeter = buildRoundedRectPerimeter(
+            left = insetPx,
+            top = insetPx,
+            right = w - insetPx,
+            bottom = h - insetPx,
+            cornerRadius = cornerPx,
+            spacingPx = 10.dp.toPx(),
+        )
+        if (perimeter.isEmpty()) return@Canvas
+
+        val waveReachPerPt = FloatArray(perimeter.size) { i ->
+            val u = perimeter[i].u
+            val wh = if (isReducedMotion) {
+                0.42f + 0.12f * sin((u * 2f * PI).toFloat() * 4f)
+            } else {
+                computeWaveHeight(u, phase)
+            }
+            computeWaveReachPx(baseDepthPx, dynamicDepthPx, wh, waveAmp) * 1.32f
         }
 
-        for (row in 0 until rowCount) {
-            val stagger = if (row % 2 == 1) 0.5f / perimeter.size.coerceAtLeast(1) else 0f
-            val baseOffset = row * rowPitchPx
+        val gradientSteps = 22
+        val peakEdgeAlpha = ((0.38f + 0.34f * waveAmp) * globalAlphaScale).coerceIn(0.16f, 0.74f)
+        val ringPath = Path()
+        var prevAlpha = 0f
 
-            for (idx in perimeter.indices) {
-                if (row % 2 == 1 && idx % 2 == 0 && row >= 3) continue
-                val pt = perimeter[idx]
-                val u = (pt.u + stagger) % 1f
-                val waveHeight = if (isReducedMotion) {
-                    0.42f + 0.12f * sin((u * 2f * PI).toFloat() * 4f)
-                } else {
-                    computeWaveHeight(u, phase)
-                }
+        for (step in gradientSteps downTo 1) {
+            val depthFrac = step.toFloat() / gradientSteps.toFloat()
+            val normalizedEdgeProximity = (1f - depthFrac).coerceIn(0f, 1f)
+            val targetAlpha = peakEdgeAlpha * normalizedEdgeProximity.pow(1.55f)
+            val stepAlpha = ((targetAlpha - prevAlpha) / (1f - prevAlpha)).coerceIn(0f, 1f)
+            prevAlpha = targetAlpha
+            if (stepAlpha < 0.002f) continue
 
-                val sample = computeDotSample(
-                    rowIndex = row,
-                    rowCount = rowCount,
-                    waveHeight = waveHeight,
-                    amplitude = speechWaveMod,
-                    minRadiusPx = minRadiusPx,
-                    maxRadiusPx = maxRadiusPx,
-                    globalAlphaScale = globalAlphaScale,
-                ) ?: continue
-
-                val waveDisplacement = if (isReducedMotion) {
-                    0f
-                } else {
-                    waveHeight * speechWaveMod * (2.5.dp.toPx() + row * 1.4.dp.toPx())
-                }
-                val inward = baseOffset + waveDisplacement
-                val cx = pt.x + pt.nx * inward
-                val cy = pt.y + pt.ny * inward
-
-                val edgeGuard = abs(pt.nx) + abs(pt.ny)
-                if (edgeGuard <= 0.1f) continue
-
-                if (sample.drawGlow) {
-                    drawCircle(
-                        color = sample.color.copy(alpha = sample.alpha * 0.22f),
-                        radius = sample.radiusPx * 1.95f,
-                        center = Offset(cx, cy),
-                    )
-                }
-
-                drawCircle(
-                    color = sample.color.copy(alpha = sample.alpha),
-                    radius = sample.radiusPx,
-                    center = Offset(cx, cy),
+            val bandColor = when {
+                normalizedEdgeProximity > 0.70f -> lerp(
+                    OverlayPalette.WaveCore,
+                    OverlayPalette.WaveDeepEdge,
+                    (normalizedEdgeProximity - 0.70f) / 0.30f,
                 )
+                normalizedEdgeProximity > 0.36f -> lerp(
+                    OverlayPalette.WaveBrightCrest,
+                    OverlayPalette.WaveCore,
+                    (normalizedEdgeProximity - 0.36f) / 0.34f,
+                )
+                else -> lerp(
+                    OverlayPalette.WavePeakGlow,
+                    OverlayPalette.WaveBrightCrest,
+                    normalizedEdgeProximity / 0.36f,
+                )
+            }
+
+            ringPath.reset()
+            ringPath.fillType = PathFillType.EvenOdd
+            ringPath.moveTo(0f, 0f)
+            ringPath.lineTo(w, 0f)
+            ringPath.lineTo(w, h)
+            ringPath.lineTo(0f, h)
+            ringPath.close()
+
+            for (i in perimeter.indices) {
+                val pt = perimeter[i]
+                val reach = waveReachPerPt[i] * depthFrac
+                val ix = (pt.x + pt.nx * reach).coerceIn(0f, w)
+                val iy = (pt.y + pt.ny * reach).coerceIn(0f, h)
+                if (i == 0) {
+                    ringPath.moveTo(ix, iy)
+                } else {
+                    ringPath.lineTo(ix, iy)
+                }
+            }
+            ringPath.close()
+
+            drawPath(
+                path = ringPath,
+                color = bandColor.copy(alpha = stepAlpha),
+            )
+        }
+
+        // Layer 2: Tight, crisp monospace ASCII density-ramp wave integrated inside the gradient.
+        // Cells sit directly inside the continuous blue wash so there are zero ugly empty gaps
+        // while keeping the pure ASCII character rhythm sharp and minimal.
+        val cellW = 5.4.dp.toPx()
+        val cellH = 6.8.dp.toPx()
+        glyphPaint.textSize = 7.6.dp.toPx()
+        val fontMetrics = glyphPaint.fontMetrics
+        val baselineOffset = -(fontMetrics.ascent + fontMetrics.descent) * 0.5f
+
+        val maxPossibleReach = baseDepthPx + dynamicDepthPx + cellH
+        val cols = (w / cellW).toInt() + 1
+        val rows = (h / cellH).toInt() + 1
+        val edgeCols = (maxPossibleReach / cellW).toInt() + 1
+        val edgeRows = (maxPossibleReach / cellH).toInt() + 1
+        val charBuf = CharArray(1)
+
+        drawIntoCanvas { canvas ->
+            val nativeCanvas = canvas.nativeCanvas
+            for (row in 0 until rows) {
+                val cy = (row + 0.5f) * cellH
+                val nearTopOrBottom = row < edgeRows || row >= rows - edgeRows
+
+                for (col in 0 until cols) {
+                    if (!nearTopOrBottom && col >= edgeCols && col < cols - edgeCols) continue
+                    val cx = (col + 0.5f) * cellW
+
+                    val inwardDist = roundedRectInwardDistance(
+                        x = cx,
+                        y = cy,
+                        width = w,
+                        height = h,
+                        cornerRadius = cornerPx,
+                    )
+                    if (inwardDist > maxPossibleReach) continue
+
+                    val u = perimeterCoordU(cx, cy, w, h)
+                    val waveHeight = if (isReducedMotion) {
+                        0.42f + 0.12f * sin((u * 2f * PI).toFloat() * 4f)
+                    } else {
+                        computeWaveHeight(u, phase)
+                    }
+                    val reachPx = computeWaveReachPx(baseDepthPx, dynamicDepthPx, waveHeight, waveAmp)
+                    val sample = computeAsciiCellSample(
+                        inwardDistPx = inwardDist,
+                        waveReachPx = reachPx,
+                        waveHeight = waveHeight,
+                        amplitude = waveAmp,
+                        globalAlphaScale = globalAlphaScale,
+                    ) ?: continue
+
+                    glyphPaint.color = sample.color.copy(alpha = sample.alpha).toArgb()
+                    charBuf[0] = sample.glyph
+                    nativeCanvas.drawText(charBuf, 0, 1, cx, cy + baselineOffset, glyphPaint)
+                }
             }
         }
     }
