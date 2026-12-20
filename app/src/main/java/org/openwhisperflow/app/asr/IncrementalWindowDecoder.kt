@@ -18,6 +18,7 @@ class IncrementalWindowDecoder(
     private val checkpointPauseMs: Long = DEFAULT_CHECKPOINT_PAUSE_MS,
     private val agreementPasses: Int = DEFAULT_AGREEMENT_PASSES,
     private val maxAdaptiveIntervalMs: Long = DEFAULT_MAX_ADAPTIVE_INTERVAL_MS,
+    private val preRollSamples: Int = DEFAULT_PRE_ROLL_SAMPLES,
 ) {
     init {
         require(decodeIntervalMs >= 0L) { "decodeIntervalMs must be non-negative" }
@@ -25,10 +26,15 @@ class IncrementalWindowDecoder(
         require(maxSegmentSamples > 0) { "maxSegmentSamples must be positive" }
         require(checkpointPauseMs >= 0L) { "checkpointPauseMs must be non-negative" }
         require(agreementPasses >= 2) { "agreementPasses must be at least 2" }
+        require(preRollSamples >= 0) { "preRollSamples must be non-negative" }
     }
 
     private var segmentSamples = FloatArray(INITIAL_BUFFER_CAPACITY)
     private var segmentSize = 0
+    private val preRollBuffer = FloatArray(preRollSamples.coerceAtLeast(0))
+    private var preRollWriteIndex = 0
+    private var preRollCount = 0
+    private var hasSpeechBeenDetected = false
     private var rolledCommittedWords = ArrayList<String>()
     private var activeCommittedWords = ArrayList<String>()
     private var recentPasses = ArrayDeque<List<String>>()
@@ -79,11 +85,21 @@ class IncrementalWindowDecoder(
         }
 
         if (samples.isNotEmpty()) {
+            if (!hasSpeechBeenDetected) {
+                if (!isSpeechActive) {
+                    writePreRoll(samples)
+                    return null
+                }
+                hasSpeechBeenDetected = true
+                flushPreRollIntoSegment()
+            }
             appendSamples(samples)
             if (isSpeechActive) {
                 speechSeenSinceLastDecode = true
                 lastSpeechAtMs = nowMs
             }
+        } else if (!hasSpeechBeenDetected) {
+            return null
         }
 
         if (segmentSize >= maxSegmentSamples) {
@@ -108,14 +124,14 @@ class IncrementalWindowDecoder(
             return null
         }
 
-        val shouldDecode = isSpeechActive || speechSeenSinceLastDecode || lastDecodeAtMs == NOT_SET_MS
+        val shouldDecode = isSpeechActive || speechSeenSinceLastDecode
         if (!shouldDecode) return null
 
         return runWindowDecode(nowMs, sampleRate)
     }
 
     fun flushFinal(): String {
-        val currentText = if (segmentSize > 0) {
+        val currentText = if (hasSpeechBeenDetected && segmentSize > 0) {
             val decodeStart = clock.nowMs()
             val text = decodeWindow(segmentSamples.copyOf(segmentSize)).trim()
             val decodeEnd = clock.nowMs()
@@ -159,6 +175,9 @@ class IncrementalWindowDecoder(
 
     fun reset() {
         segmentSize = 0
+        preRollWriteIndex = 0
+        preRollCount = 0
+        hasSpeechBeenDetected = false
         rolledCommittedWords.clear()
         activeCommittedWords.clear()
         recentPasses.clear()
@@ -263,6 +282,9 @@ class IncrementalWindowDecoder(
         activeCommittedWords.clear()
         recentPasses.clear()
         segmentSize = 0
+        preRollWriteIndex = 0
+        preRollCount = 0
+        hasSpeechBeenDetected = false
         lastDecodedSampleCount = 0
         lastDecodeAtMs = NOT_SET_MS
         speechSeenSinceLastDecode = false
@@ -289,6 +311,42 @@ class IncrementalWindowDecoder(
         }
         val audioMs = (sampleCount * 1000.0) / sampleRate.coerceAtLeast(1)
         lastRtf = if (audioMs > 0.0) (elapsedMs / audioMs).toFloat() else 0f
+    }
+
+    private fun writePreRoll(samples: FloatArray) {
+        if (preRollBuffer.isEmpty() || samples.isEmpty()) return
+        val capacity = preRollBuffer.size
+        if (samples.size >= capacity) {
+            val start = samples.size - capacity
+            System.arraycopy(samples, start, preRollBuffer, 0, capacity)
+            preRollWriteIndex = 0
+            preRollCount = capacity
+            return
+        }
+        val firstPart = minOf(samples.size, capacity - preRollWriteIndex)
+        System.arraycopy(samples, 0, preRollBuffer, preRollWriteIndex, firstPart)
+        val remaining = samples.size - firstPart
+        if (remaining > 0) {
+            System.arraycopy(samples, firstPart, preRollBuffer, 0, remaining)
+        }
+        preRollWriteIndex = (preRollWriteIndex + samples.size) % capacity
+        preRollCount = minOf(preRollCount + samples.size, capacity)
+    }
+
+    private fun flushPreRollIntoSegment() {
+        if (preRollCount <= 0 || preRollBuffer.isEmpty()) return
+        val ordered = FloatArray(preRollCount)
+        val capacity = preRollBuffer.size
+        val start = (preRollWriteIndex - preRollCount + capacity) % capacity
+        val firstPart = minOf(preRollCount, capacity - start)
+        System.arraycopy(preRollBuffer, start, ordered, 0, firstPart)
+        val remaining = preRollCount - firstPart
+        if (remaining > 0) {
+            System.arraycopy(preRollBuffer, 0, ordered, firstPart, remaining)
+        }
+        appendSamples(ordered)
+        preRollWriteIndex = 0
+        preRollCount = 0
     }
 
     private fun appendSamples(samples: FloatArray) {
@@ -335,6 +393,7 @@ class IncrementalWindowDecoder(
     companion object {
         const val DEFAULT_DECODE_INTERVAL_MS = 350L
         const val DEFAULT_MIN_DECODE_SAMPLES = AUDIO_SAMPLE_RATE_HZ / 5
+        const val DEFAULT_PRE_ROLL_SAMPLES = AUDIO_SAMPLE_RATE_HZ / 4
         const val DEFAULT_MAX_SEGMENT_SAMPLES = AUDIO_SAMPLE_RATE_HZ * 12
         const val DEFAULT_CHECKPOINT_PAUSE_MS = 900L
         const val DEFAULT_AGREEMENT_PASSES = 2

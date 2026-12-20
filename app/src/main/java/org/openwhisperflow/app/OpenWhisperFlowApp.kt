@@ -19,6 +19,7 @@ import org.openwhisperflow.app.asr.SherpaOnnxAsrEngine
 import org.openwhisperflow.app.autocorrect.AutocorrectModelCatalog
 import org.openwhisperflow.app.autocorrect.ContextualAutocorrectEngine
 import org.openwhisperflow.app.core.FloatRingBuffer
+import org.openwhisperflow.app.core.InstalledModelState
 import org.openwhisperflow.app.core.ModelRepository
 import org.openwhisperflow.app.core.OverlayPresentationMode
 import org.openwhisperflow.app.core.TextInjector
@@ -34,6 +35,7 @@ import org.openwhisperflow.app.system.SherpaAsrSessionHost
 import org.openwhisperflow.app.system.SherpaAudioCaptureAdapter
 import org.openwhisperflow.app.system.SystemSetupChecker
 import org.openwhisperflow.app.system.WhisperFlowAccessibilityService
+import org.openwhisperflow.app.system.WhisperFlowKeepAliveService
 
 class AppContainer(context: Context) {
 
@@ -95,6 +97,7 @@ class AppContainer(context: Context) {
                     ?: modelRepository.recommendedModel?.displayName
                 dictationCoordinator.setActiveModelName(activeName)
                 if (_keepPrewarmed.value && activeId != null) {
+                    ensureKeepAliveRunning()
                     dictationCoordinator.prewarmActiveModel(activeId)
                 }
             }
@@ -152,10 +155,21 @@ class AppContainer(context: Context) {
         }
     }
 
+    fun ensureKeepAliveRunning() {
+        if (!_keepPrewarmed.value) return
+        val activeId = modelRepository.activeModelId.value
+            ?: modelRepository.recommendedModel?.id
+            ?: return
+        if (modelRepository.installedStates.value[activeId] is InstalledModelState.Ready) {
+            WhisperFlowKeepAliveService.start(appContext)
+        }
+    }
+
     fun setKeepPrewarmed(enabled: Boolean) {
         _keepPrewarmed.value = enabled
         prefs.edit().putBoolean(KEY_KEEP_PREWARMED, enabled).apply()
         if (enabled) {
+            ensureKeepAliveRunning()
             val activeId = modelRepository.activeModelId.value ?: modelRepository.recommendedModel?.id
             if (activeId != null) {
                 dictationCoordinator.prewarmActiveModel(activeId)
@@ -163,6 +177,7 @@ class AppContainer(context: Context) {
                 dictationCoordinator.prewarmActiveModel()
             }
         } else {
+            WhisperFlowKeepAliveService.stop(appContext)
             dictationCoordinator.evictEngine()
         }
     }

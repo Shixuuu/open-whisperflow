@@ -96,7 +96,7 @@ class SherpaAsrSessionHost(
         if (openingSamples.isNotEmpty()) {
             emitUpdate(
                 samples = openingSamples,
-                isSpeechActive = true,
+                isSpeechActive = audioMeter.value.isSpeechActive,
                 listener = listener,
             )
         }
@@ -125,7 +125,7 @@ class SherpaAsrSessionHost(
             engine.acceptAudioAsync(
                 samples = tail,
                 sampleRate = AUDIO_SAMPLE_RATE_HZ,
-                isSpeechActive = true,
+                isSpeechActive = audioMeter.value.isSpeechActive,
             )
         }
         return engine.flushFinal()

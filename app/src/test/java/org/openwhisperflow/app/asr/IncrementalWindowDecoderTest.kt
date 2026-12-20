@@ -230,4 +230,66 @@ class IncrementalWindowDecoderTest {
         assertEquals("hello world", next?.committedPrefix)
         assertEquals("new sentence", next?.partialTail)
     }
+
+    @Test
+    fun quietOpeningAudioNeverTriggersDecodeOrPhantomText() {
+        var nowMs = 0L
+        var decodeCalls = 0
+        val decoder = IncrementalWindowDecoder(
+            decodeWindow = {
+                decodeCalls++
+                "Okay."
+            },
+            clock = MonotonicClock { nowMs },
+            decodeIntervalMs = 350L,
+            minDecodeSamples = 3_200,
+        )
+
+        decoder.start()
+        repeat(10) {
+            nowMs += 300L
+            assertNull(decoder.acceptAudio(FloatArray(4_800), isSpeechActive = false))
+        }
+        assertEquals(0, decodeCalls)
+        assertEquals("", decoder.flushFinal())
+        assertEquals(0, decodeCalls)
+    }
+
+    @Test
+    fun prependsPreRollAudioWhenRealSpeechBeginsAfterSilence() {
+        var nowMs = 0L
+        val receivedSizes = mutableListOf<Int>()
+        val firstDecodedSamples = mutableListOf<Float>()
+        val decoder = IncrementalWindowDecoder(
+            decodeWindow = { samples ->
+                receivedSizes.add(samples.size)
+                if (firstDecodedSamples.isEmpty()) {
+                    firstDecodedSamples.addAll(samples.toList())
+                }
+                "hello there"
+            },
+            clock = MonotonicClock { nowMs },
+            decodeIntervalMs = 350L,
+            minDecodeSamples = 3_200,
+            preRollSamples = 4_000,
+        )
+
+        decoder.start()
+        // 500ms of quiet lead-in (older 4000 samples overwritten, newest 4000 kept as pre-roll)
+        val oldNoise = FloatArray(4_000) { 0.01f }
+        val recentPreRoll = FloatArray(4_000) { 0.05f }
+        assertNull(decoder.acceptAudio(oldNoise, isSpeechActive = false))
+        assertNull(decoder.acceptAudio(recentPreRoll, isSpeechActive = false))
+        assertEquals(0, receivedSizes.size)
+
+        // First real speech frame arrives (1600 samples = 100ms)
+        nowMs = 500L
+        val speech = FloatArray(1_600) { 0.3f }
+        val update = decoder.acceptAudio(speech, isSpeechActive = true)
+        assertNotNull(update)
+        assertEquals("hello there", update?.fullText)
+        assertEquals(listOf(5_600), receivedSizes)
+        assertEquals(0.05f, firstDecodedSamples.first(), 0.0001f)
+        assertEquals(0.3f, firstDecodedSamples.last(), 0.0001f)
+    }
 }

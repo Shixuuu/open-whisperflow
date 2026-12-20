@@ -90,6 +90,7 @@ class AudioCaptureController(
     val ringBuffer: FloatRingBuffer = FloatRingBuffer(),
     private val vad: AdaptiveVad = AdaptiveVad(),
     private val clock: MonotonicClock = MonotonicClock { SystemClock.elapsedRealtime() },
+    private val startupBlankMs: Long = DEFAULT_STARTUP_BLANK_MS,
     private val sourceFactory: () -> AudioRecordSource = { AndroidAudioRecordSource() },
 ) {
     private val running = AtomicBoolean(false)
@@ -137,6 +138,7 @@ class AudioCaptureController(
                 val frameSize = source.frameSamples
                 val pcmBuffer = ShortArray(frameSize)
                 val floatBuffer = FloatArray(frameSize)
+                var remainingBlankSamples = ((source.sampleRate * startupBlankMs) / 1_000L).toInt().coerceAtLeast(0)
 
                 onCaptureReady(clock.nowMs())
 
@@ -144,6 +146,25 @@ class AudioCaptureController(
                     while (running.get()) {
                         val readCount = source.read(pcmBuffer, 0, frameSize)
                         if (readCount > 0) {
+                            if (remainingBlankSamples > 0) {
+                                if (readCount <= remainingBlankSamples) {
+                                    remainingBlankSamples -= readCount
+                                    continue
+                                }
+                                val keepOffset = remainingBlankSamples
+                                val keepLength = readCount - keepOffset
+                                remainingBlankSamples = 0
+                                AdaptiveVad.pcm16ToFloat(pcmBuffer, keepOffset, keepLength, floatBuffer)
+                                ringBuffer.write(floatBuffer, 0, keepLength)
+                                val nowMs = clock.nowMs()
+                                val meter = vad.processFrame(floatBuffer, 0, keepLength, nowMs)
+                                _audioMeter.value = meter
+                                if (meter.isSpeechActive != lastSpeechActive) {
+                                    lastSpeechActive = meter.isSpeechActive
+                                    onSpeechActivityChanged(meter.isSpeechActive, nowMs)
+                                }
+                                continue
+                            }
                             AdaptiveVad.pcm16ToFloat(pcmBuffer, readCount, floatBuffer)
                             ringBuffer.write(floatBuffer, 0, readCount)
                             val nowMs = clock.nowMs()
@@ -204,6 +225,7 @@ class AudioCaptureController(
     }
 
     companion object {
+        const val DEFAULT_STARTUP_BLANK_MS = 100L
         private const val CAPTURE_THREAD_NAME = "audio-capture"
         private const val STOP_JOIN_TIMEOUT_MS = 500L
     }

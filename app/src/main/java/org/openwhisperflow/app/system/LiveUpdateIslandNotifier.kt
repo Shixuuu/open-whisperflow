@@ -59,6 +59,7 @@ class LiveUpdateIslandNotifier(
     }
 
     fun cancel() {
+        if (!isShowing) return
         val manager = context.getSystemService(NotificationManager::class.java)
         runCatching { manager?.cancel(NOTIFICATION_ID) }
         isShowing = false

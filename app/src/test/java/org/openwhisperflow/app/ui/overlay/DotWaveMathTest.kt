@@ -128,4 +128,23 @@ class DotWaveMathTest {
         assertTrue(c1.blue >= c1.red)
         assertTrue(c2.blue >= c2.red)
     }
+
+    @Test
+    fun asciiBitParticlesEmitOnlyBinaryGlyphsAndFlipOverTime() {
+        val seed = ParticleSeed(
+            baseU = 0.4f,
+            driftSpeed = 0.005f,
+            floatSpeed = 0.1f,
+            phaseOffset = 0.2f,
+            reachFactor = 0.6f,
+            sizeFactor = 1f,
+            lateralSway = 0.003f,
+            tintT = 0.7f,
+        )
+        val seen = (0..12).map { step ->
+            computeBitGlyph(seed, step * 0.6f)
+        }.toSet()
+        assertTrue("Expected only binary ASCII glyphs, got $seen", seen.all { it == "0" || it == "1" })
+        assertTrue("Expected glyph to flip between 0 and 1 over time, got $seen", seen.size == 2)
+    }
 }

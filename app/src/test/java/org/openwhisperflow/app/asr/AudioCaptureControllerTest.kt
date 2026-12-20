@@ -64,7 +64,9 @@ class AudioCaptureControllerTest {
 
         val controller = AudioCaptureController(
             ringBuffer = FloatRingBuffer(capacity = 32),
+            vad = AdaptiveVad(minSpeechOnsetMs = 0L),
             clock = MonotonicClock { nowMs },
+            startupBlankMs = 0L,
             sourceFactory = { fakeSource },
         )
 
@@ -84,5 +86,79 @@ class AudioCaptureControllerTest {
         assertEquals(-0.5f, drained[2], 0.001f)
         assertEquals(0.25f, drained[3], 0.001f)
         assertEquals(listOf(true), speechEvents)
+    }
+
+    @Test
+    fun discardsInitialStartupClickBeforeForwardingAudioToBufferOrVad() {
+        var nowMs = 0L
+        val speechEvents = mutableListOf<Boolean>()
+        val readyLatch = CountDownLatch(1)
+        val deliveredLatch = CountDownLatch(1)
+        val readIndex = AtomicInteger(0)
+
+        val fakeSource = object : AudioRecordSource {
+            override val sampleRate: Int = AUDIO_SAMPLE_RATE_HZ
+            override val frameSamples: Int = 1_600
+            private var running = false
+
+            override fun start() {
+                running = true
+            }
+
+            override fun read(buffer: ShortArray, offset: Int, size: Int): Int {
+                if (!running) return -1
+                return when (readIndex.getAndIncrement()) {
+                    0 -> {
+                        // First 100ms loud mic-open transient click
+                        for (i in 0 until frameSamples) {
+                            buffer[offset + i] = 28_000
+                        }
+                        nowMs += 100L
+                        frameSamples
+                    }
+                    1 -> {
+                        // Next 100ms quiet room audio
+                        for (i in 0 until frameSamples) {
+                            buffer[offset + i] = 10
+                        }
+                        nowMs += 100L
+                        deliveredLatch.countDown()
+                        frameSamples
+                    }
+                    else -> {
+                        Thread.sleep(10L)
+                        0
+                    }
+                }
+            }
+
+            override fun stop() {
+                running = false
+            }
+
+            override fun release() = Unit
+        }
+
+        val controller = AudioCaptureController(
+            ringBuffer = FloatRingBuffer(capacity = 8_000),
+            vad = AdaptiveVad(minSpeechOnsetMs = 0L),
+            clock = MonotonicClock { nowMs },
+            startupBlankMs = 100L,
+            sourceFactory = { fakeSource },
+        )
+
+        controller.start(
+            onCaptureReady = { readyLatch.countDown() },
+            onSpeechActivityChanged = { active, _ -> speechEvents.add(active) },
+        )
+
+        assertTrue(readyLatch.await(2, TimeUnit.SECONDS))
+        assertTrue(deliveredLatch.await(2, TimeUnit.SECONDS))
+        controller.stop()
+
+        val drained = controller.drainBufferedAudio()
+        assertEquals(1_600, drained.size)
+        assertTrue(drained.all { kotlin.math.abs(it) < 0.01f })
+        assertTrue("Startup click must not trigger speech activity", speechEvents.isEmpty())
     }
 }

@@ -16,12 +16,21 @@ class SystemManifestAndSetupTest {
         assertTrue(content.contains("android.permission.RECORD_AUDIO"))
         assertTrue(content.contains("android.permission.POST_NOTIFICATIONS"))
         assertTrue(content.contains("android.permission.POST_PROMOTED_NOTIFICATIONS"))
+        assertTrue(content.contains("android.permission.FOREGROUND_SERVICE"))
+        assertTrue(content.contains("android.permission.FOREGROUND_SERVICE_SPECIAL_USE"))
         assertTrue(content.contains("android:name=\".OpenWhisperFlowApp\""))
         assertTrue(content.contains("android:name=\".system.WhisperFlowVoiceInteractionService\""))
         assertTrue(content.contains("android.permission.BIND_VOICE_INTERACTION"))
         assertTrue(content.contains("android.service.voice.VoiceInteractionService"))
         assertTrue(content.contains("@xml/voice_interaction_service"))
         assertTrue(content.contains("android:name=\".system.WhisperFlowVoiceInteractionSessionService\""))
+        assertTrue(content.contains("android:name=\".system.WhisperFlowRecognitionService\""))
+        assertTrue(content.contains("android.permission.BIND_RECOGNITION_SERVICE"))
+        assertTrue(content.contains("android.speech.RecognitionService"))
+        assertTrue(content.contains("android:name=\".system.WhisperFlowKeepAliveService\""))
+        assertTrue(content.contains("android:foregroundServiceType=\"specialUse\""))
+        assertTrue(content.contains("android:stopWithTask=\"false\""))
+        assertTrue(content.contains("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"))
         assertTrue(content.contains("android:name=\".system.AssistFallbackActivity\""))
         assertTrue(content.contains("android.intent.action.ASSIST"))
         assertTrue(content.contains("android:name=\".system.WhisperFlowAccessibilityService\""))
@@ -36,11 +45,16 @@ class SystemManifestAndSetupTest {
     @Test
     fun xmlConfigsExistAndReferenceExpectedTargets() {
         val voiceXml = File("src/main/res/xml/voice_interaction_service.xml").readText()
+        assertTrue(voiceXml.contains("org.openwhisperflow.app.system.WhisperFlowRecognitionService"))
         assertTrue(voiceXml.contains("org.openwhisperflow.app.system.WhisperFlowVoiceInteractionSessionService"))
         assertTrue(voiceXml.contains("android:supportsAssist=\"true\""))
 
+        val recXml = File("src/main/res/xml/recognition_service.xml").readText()
+        assertTrue(recXml.contains("recognition-service"))
+
         val accXml = File("src/main/res/xml/accessibility_service_config.xml").readText()
         assertTrue(accXml.contains("android:canRetrieveWindowContent=\"true\""))
+        assertTrue(accXml.contains("flagRetrieveInteractiveWindows"))
         assertTrue(accXml.contains("typeViewFocused"))
 
         val themesXml = File("src/main/res/values/themes.xml").readText()

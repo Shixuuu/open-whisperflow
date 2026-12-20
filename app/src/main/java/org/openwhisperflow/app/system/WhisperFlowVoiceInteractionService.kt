@@ -10,6 +10,7 @@ class WhisperFlowVoiceInteractionService : VoiceInteractionService() {
         super.onReady()
         val container = applicationContext.appContainer
         if (container.keepPrewarmed.value) {
+            container.ensureKeepAliveRunning()
             container.dictationCoordinator.prewarmActiveModel()
         }
     }

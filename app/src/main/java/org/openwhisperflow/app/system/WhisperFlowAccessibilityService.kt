@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import java.lang.ref.WeakReference
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicReference
@@ -40,13 +41,32 @@ class WhisperFlowAccessibilityService : AccessibilityService() {
     }
 
     fun findFocusedEditableNode(): EditableNodeAdapter? {
-        val root = rootInActiveWindow ?: return null
+        val activeRoot = rootInActiveWindow
+        if (activeRoot != null && activeRoot.packageName?.toString() != packageName) {
+            findEditableInRoot(activeRoot)?.let { return AndroidEditableNodeAdapter(it) }
+        }
+        val interactiveWindows = windows.orEmpty()
+            .asSequence()
+            .filter { win -> win.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .sortedWith(
+                compareByDescending<AccessibilityWindowInfo> { it.isFocused }
+                    .thenByDescending { it.isActive }
+                    .thenByDescending { it.layer },
+            )
+        for (window in interactiveWindows) {
+            val root = window.root ?: continue
+            if (root.packageName?.toString() == packageName) continue
+            findEditableInRoot(root)?.let { return AndroidEditableNodeAdapter(it) }
+        }
+        return null
+    }
+
+    private fun findEditableInRoot(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val direct = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (direct != null && direct.isEditable) {
-            return AndroidEditableNodeAdapter(direct)
+            return direct
         }
-        val fallback = findEditableByBfs(root) ?: return null
-        return AndroidEditableNodeAdapter(fallback)
+        return findEditableByBfs(root)
     }
 
     private fun findEditableByBfs(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {

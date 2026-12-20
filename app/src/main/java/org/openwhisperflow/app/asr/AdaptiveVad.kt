@@ -9,6 +9,7 @@ import org.openwhisperflow.app.core.AudioMeter
 class AdaptiveVad(
     private val initialNoiseFloorDb: Float = DEFAULT_INITIAL_NOISE_FLOOR_DB,
     private val hangoverMs: Long = DEFAULT_HANGOVER_MS,
+    private val minSpeechOnsetMs: Long = DEFAULT_MIN_SPEECH_ONSET_MS,
     private val noiseFloorAlpha: Float = DEFAULT_NOISE_FLOOR_ALPHA,
     private val enterOffsetDb: Float = DEFAULT_ENTER_OFFSET_DB,
     private val leaveOffsetDb: Float = DEFAULT_LEAVE_OFFSET_DB,
@@ -23,6 +24,7 @@ class AdaptiveVad(
     private var smoothedRms = 0f
     private var smoothedPeak = 0f
     private var isSpeechActive = false
+    private var aboveEnterSinceMs = NOT_SET_MS
     private var belowLeaveSinceMs = NOT_SET_MS
 
     val currentNoiseFloorDb: Float
@@ -64,9 +66,16 @@ class AdaptiveVad(
 
         if (!isSpeechActive) {
             if (rmsDb >= enterThresholdDb) {
-                isSpeechActive = true
-                belowLeaveSinceMs = NOT_SET_MS
+                if (aboveEnterSinceMs == NOT_SET_MS) {
+                    aboveEnterSinceMs = timestampMs
+                }
+                if (minSpeechOnsetMs <= 0L || timestampMs - aboveEnterSinceMs >= minSpeechOnsetMs) {
+                    isSpeechActive = true
+                    aboveEnterSinceMs = NOT_SET_MS
+                    belowLeaveSinceMs = NOT_SET_MS
+                }
             } else {
+                aboveEnterSinceMs = NOT_SET_MS
                 val updatedFloor = noiseFloorDb + noiseFloorAlpha * (rmsDb - noiseFloorDb)
                 noiseFloorDb = updatedFloor.coerceIn(MIN_NOISE_FLOOR_DB, MAX_NOISE_FLOOR_DB)
             }
@@ -102,12 +111,14 @@ class AdaptiveVad(
         smoothedRms = 0f
         smoothedPeak = 0f
         isSpeechActive = false
+        aboveEnterSinceMs = NOT_SET_MS
         belowLeaveSinceMs = NOT_SET_MS
     }
 
     companion object {
         const val DEFAULT_INITIAL_NOISE_FLOOR_DB = -52f
         const val DEFAULT_HANGOVER_MS = 250L
+        const val DEFAULT_MIN_SPEECH_ONSET_MS = 60L
         const val DEFAULT_NOISE_FLOOR_ALPHA = 0.02f
         const val DEFAULT_ENTER_OFFSET_DB = 10f
         const val DEFAULT_LEAVE_OFFSET_DB = 6f
@@ -136,8 +147,12 @@ class AdaptiveVad(
         }
 
         fun pcm16ToFloat(src: ShortArray, length: Int, dest: FloatArray) {
+            pcm16ToFloat(src, 0, length, dest)
+        }
+
+        fun pcm16ToFloat(src: ShortArray, offset: Int, length: Int, dest: FloatArray) {
             for (i in 0 until length) {
-                dest[i] = (src[i] * PCM16_SCALE).coerceIn(-1f, 1f)
+                dest[i] = (src[offset + i] * PCM16_SCALE).coerceIn(-1f, 1f)
             }
         }
 

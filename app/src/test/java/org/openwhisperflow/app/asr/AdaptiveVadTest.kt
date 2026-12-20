@@ -25,7 +25,7 @@ class AdaptiveVadTest {
 
     @Test
     fun speechActivatesVadAndHoldsThroughHangoverBeforeDropping() {
-        val vad = AdaptiveVad(hangoverMs = 250L)
+        val vad = AdaptiveVad(hangoverMs = 250L, minSpeechOnsetMs = 0L)
         val speech = sineWave(length = 320, amplitude = 0.25f)
         val silence = FloatArray(320)
 
@@ -60,6 +60,23 @@ class AdaptiveVadTest {
             vad.processFrame(loudSpeech, timestampMs = 1_000L + index * 20L)
         }
         assertEquals(adaptedFloor, vad.currentNoiseFloorDb, 0.0001f)
+    }
+
+    @Test
+    fun singleTransientClickDoesNotActivateSpeechButSustainedSpeechDoes() {
+        val vad = AdaptiveVad(minSpeechOnsetMs = 60L)
+        val click = sineWave(length = 320, amplitude = 0.4f)
+        val silence = FloatArray(320)
+
+        assertFalse(vad.processFrame(click, timestampMs = 0L).isSpeechActive)
+        assertFalse(vad.processFrame(silence, timestampMs = 20L).isSpeechActive)
+        assertFalse(vad.processFrame(click, timestampMs = 40L).isSpeechActive)
+        assertFalse(vad.processFrame(silence, timestampMs = 60L).isSpeechActive)
+
+        assertFalse(vad.processFrame(click, timestampMs = 100L).isSpeechActive)
+        assertFalse(vad.processFrame(click, timestampMs = 120L).isSpeechActive)
+        assertFalse(vad.processFrame(click, timestampMs = 140L).isSpeechActive)
+        assertTrue(vad.processFrame(click, timestampMs = 160L).isSpeechActive)
     }
 
     @Test
