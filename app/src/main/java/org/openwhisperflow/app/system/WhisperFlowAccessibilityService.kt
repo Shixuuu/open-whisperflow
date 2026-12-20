@@ -52,19 +52,42 @@ internal object EditableTargetSelector {
             className.endsWith("SearchAutoComplete")
     }
 
-    /**
-     * Android's AccessibilityNodeInfo.getText() returns the placeholder hint string on many
-     * EditText widgets when the field is actually empty. Never treat hint text as existing content.
-     */
+    private val COMMON_PLACEHOLDERS = setOf(
+        "message",
+        "type a message",
+        "write a message",
+        "send a message",
+        "text message",
+        "enter message",
+        "chat",
+        "reply",
+        "add a comment",
+        "write a comment",
+        "comment",
+        "search",
+        "ask anything",
+    )
+
     fun resolveCurrentText(
         text: String?,
         hintText: String?,
         isShowingHintText: Boolean,
+        contentDescription: String? = null,
+        selectionStart: Int = -1,
+        selectionEnd: Int = -1,
     ): String {
         if (isShowingHintText) return ""
         val raw = text.orEmpty()
         if (raw.isEmpty()) return ""
-        if (!hintText.isNullOrEmpty() && raw == hintText) return ""
+        val trimmed = raw.trim()
+        if (!hintText.isNullOrBlank() && trimmed.equals(hintText.trim(), ignoreCase = true)) return ""
+        if (!contentDescription.isNullOrBlank() && trimmed.equals(contentDescription.trim(), ignoreCase = true)) return ""
+        if (selectionStart <= 0 && selectionEnd <= 0) {
+            val lower = trimmed.lowercase().trimEnd('.', '…')
+            if (lower in COMMON_PLACEHOLDERS || lower.startsWith("message ") || lower.startsWith("type a message")) {
+                return ""
+            }
+        }
         return raw
     }
 
@@ -457,24 +480,7 @@ class WhisperFlowAccessibilityService : AccessibilityService() {
         private val node: AccessibilityNodeInfo,
     ) : EditableNodeAdapter {
 
-        private val showingHint: Boolean
-            get() {
-                val hintFlag = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    node.isShowingHintText
-                } else {
-                    false
-                }
-                if (hintFlag) return true
-                val raw = node.text?.toString().orEmpty()
-                val hint = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    node.hintText?.toString()
-                } else {
-                    null
-                }
-                return raw.isNotEmpty() && !hint.isNullOrEmpty() && raw == hint
-            }
-
-        override val currentText: String
+        private val resolvedCurrentText: String
             get() {
                 val hint = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                     node.hintText?.toString()
@@ -490,8 +496,20 @@ class WhisperFlowAccessibilityService : AccessibilityService() {
                     text = node.text?.toString(),
                     hintText = hint,
                     isShowingHintText = hintFlag,
+                    contentDescription = node.contentDescription?.toString(),
+                    selectionStart = node.textSelectionStart,
+                    selectionEnd = node.textSelectionEnd,
                 )
             }
+
+        private val showingHint: Boolean
+            get() {
+                val raw = node.text?.toString().orEmpty()
+                return raw.isNotEmpty() && resolvedCurrentText.isEmpty()
+            }
+
+        override val currentText: String
+            get() = resolvedCurrentText
 
         override val selectionStart: Int
             get() = if (showingHint) 0 else node.textSelectionStart

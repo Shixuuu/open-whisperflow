@@ -201,5 +201,9 @@ class EditableTargetSelectorTest {
         assertEquals("", EditableTargetSelector.resolveCurrentText("Search settings", "Search settings", isShowingHintText = false))
         assertEquals("Actual query", EditableTargetSelector.resolveCurrentText("Actual query", "Search settings", isShowingHintText = false))
         assertEquals("", EditableTargetSelector.resolveCurrentText(null, "Search", isShowingHintText = false))
+        assertEquals("", EditableTargetSelector.resolveCurrentText("Message", null, isShowingHintText = false, selectionStart = 0, selectionEnd = 0))
+        assertEquals("", EditableTargetSelector.resolveCurrentText("Message Maya…", null, isShowingHintText = false, selectionStart = -1, selectionEnd = -1))
+        assertEquals("", EditableTargetSelector.resolveCurrentText("Type a message", null, isShowingHintText = false, contentDescription = "Type a message", selectionStart = 0, selectionEnd = 0))
+        assertEquals("Message", EditableTargetSelector.resolveCurrentText("Message", null, isShowingHintText = false, selectionStart = 7, selectionEnd = 7))
     }
 }
