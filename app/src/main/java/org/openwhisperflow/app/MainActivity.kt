@@ -83,10 +83,16 @@ class MainActivity : ComponentActivity() {
                         micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     },
                     onOpenAssistantSettings = {
-                        startActivity(setupChecker.createAssistantSettingsIntent(this))
+                        launchSettingsSafely(
+                            primary = setupChecker.createAssistantSettingsIntent(this),
+                            fallback = setupChecker.createAppSettingsIntent(this),
+                        )
                     },
                     onOpenAccessibilitySettings = {
-                        startActivity(setupChecker.createAccessibilitySettingsIntent())
+                        launchSettingsSafely(
+                            primary = setupChecker.createAccessibilitySettingsIntent(),
+                            fallback = setupChecker.createAppSettingsIntent(this),
+                        )
                     },
                     onToggleKeepPrewarmed = vm::toggleKeepPrewarmed,
                     onSelectOverlayMode = vm::selectOverlayPresentationMode,
@@ -94,11 +100,17 @@ class MainActivity : ComponentActivity() {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
-                            startActivity(setupChecker.buildLiveUpdateSettingsIntent(this))
+                            launchSettingsSafely(
+                                primary = setupChecker.buildLiveUpdateSettingsIntent(this),
+                                fallback = setupChecker.createAppSettingsIntent(this),
+                            )
                         }
                     },
                     onOpenLiveUpdateSettings = {
-                        startActivity(setupChecker.buildLiveUpdateSettingsIntent(this))
+                        launchSettingsSafely(
+                            primary = setupChecker.buildLiveUpdateSettingsIntent(this),
+                            fallback = setupChecker.createAppSettingsIntent(this),
+                        )
                     },
                     onSelectModelsSegment = vm::selectModelsSegment,
                     onDownloadCurated = vm::downloadModel,
@@ -119,6 +131,16 @@ class MainActivity : ComponentActivity() {
                     onDismissSnackbar = vm::dismissSnackbar,
                 )
             }
+        }
+    }
+
+    private fun launchSettingsSafely(primary: android.content.Intent, fallback: android.content.Intent) {
+        try {
+            startActivity(primary)
+        } catch (_: android.content.ActivityNotFoundException) {
+            runCatching { startActivity(fallback) }
+        } catch (_: SecurityException) {
+            runCatching { startActivity(fallback) }
         }
     }
 

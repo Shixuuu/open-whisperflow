@@ -8,14 +8,18 @@ import org.openwhisperflow.app.core.Quantization
 
 class LocalModelImporterTest {
     @Test
-    fun detectsCohereInt4WithExternalData() {
-        val result = LocalModelImporter.inspectFiles(
+    fun rejectsCohereInt4ExternalDataAndKnownCrashingRepos() {
+        val int4Ext = LocalModelImporter.inspectFiles(
             fileNames = listOf("encoder.onnx", "encoder.onnx.data", "decoder.onnx", "decoder.onnx.data", "tokens.txt"),
             dirNameHint = "sherpa-onnx-cohere-transcribe-2.0-nano-int4",
-        ) as ModelInspectionResult.Valid
-        assertEquals(EngineKind.OFFLINE_COHERE, result.engineKind)
-        assertEquals(Quantization.INT4, result.quantization)
-        assertEquals(5, result.files.size)
+        )
+        assertTrue(int4Ext is ModelInspectionResult.Unsupported)
+
+        val sporerInt8 = LocalModelImporter.inspectFiles(
+            fileNames = listOf("encoder.onnx", "encoder.onnx.data", "decoder.onnx", "decoder.onnx.data", "tokens.txt"),
+            dirNameHint = "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+        )
+        assertTrue(sporerInt8 is ModelInspectionResult.Unsupported)
     }
 
     @Test

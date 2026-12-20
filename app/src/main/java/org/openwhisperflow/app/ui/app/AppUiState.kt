@@ -35,9 +35,9 @@ enum class ActiveModelStatus {
 
 data class HomeUiState(
     val activeModelId: ModelId? = null,
-    val activeModelName: String = "Cohere Transcribe 2.0 Nano",
-    val activeModelQuant: Quantization = Quantization.INT4,
-    val activeModelSizeBytes: Long = 457_700_000L,
+    val activeModelName: String = "Cohere Transcribe 2.0 Nano (int8)",
+    val activeModelQuant: Quantization = Quantization.INT8,
+    val activeModelSizeBytes: Long = 954_701_982L,
     val activeModelLanguageCount: Int = 14,
     val activeModelStreaming: Boolean = false,
     val activeModelIsDefault: Boolean = true,

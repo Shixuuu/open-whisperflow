@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.openwhisperflow.app.BuildConfig
 import org.openwhisperflow.app.core.InstalledModelState
@@ -34,6 +36,7 @@ class DefaultModelRepository(
 ) : ModelRepository {
     private val registryFile = File(modelsRootDir, REGISTRY_FILE_NAME)
     private val registryLock = Any()
+    private val catalogMutex = Mutex()
 
     private val _curatedModels = MutableStateFlow<List<ModelSpec>>(emptyList())
     override val curatedModels: StateFlow<List<ModelSpec>> = _curatedModels.asStateFlow()
@@ -56,16 +59,18 @@ class DefaultModelRepository(
             ?: _curatedModels.value.firstOrNull()
 
     override suspend fun loadCatalog(): List<ModelSpec> = withContext(Dispatchers.IO) {
-        val loaded = BundledCatalogLoader.loadFromAssets(context.assets, catalogAssetName)
-        loaded.forEach { knownSpecsById[it.id] = it }
-        _curatedModels.value = loaded
-        loadRegistryFromDisk()
-        if (bundledDefaultModel) {
-            extractBundledDefaultIfNeeded(loaded)
+        catalogMutex.withLock {
+            val loaded = BundledCatalogLoader.loadFromAssets(context.assets, catalogAssetName)
+            loaded.forEach { knownSpecsById[it.id] = it }
+            _curatedModels.value = loaded
+            loadRegistryFromDisk()
+            if (bundledDefaultModel) {
+                extractBundledDefaultIfNeeded(loaded)
+            }
+            reconcileActiveModelId()
+            refreshExposedLists()
+            loaded
         }
-        reconcileActiveModelId()
-        refreshExposedLists()
-        loaded
     }
 
     fun registerRemoteModel(spec: ModelSpec) {
@@ -244,9 +249,17 @@ class DefaultModelRepository(
         }.getOrNull() ?: return
 
         val nextStates = _installedStates.value.toMutableMap()
+        var migratedAny = false
         doc.installed.forEach { record ->
-            if (isDirReady(record.localDirPath)) {
-                val spec = record.spec.toDomain()
+            val spec = record.spec.toDomain()
+            val unsafeReason = OnnxRuntimeCompatibility.incompatibilityReason(spec)
+            if (unsafeReason != null) {
+                migratedAny = true
+                runCatching { File(record.localDirPath).deleteRecursively() }
+                installedRecords.remove(spec.id)
+                knownSpecsById.remove(spec.id)
+                nextStates.remove(spec.id)
+            } else if (isDirReady(record.localDirPath)) {
                 val modelId = spec.id
                 knownSpecsById.putIfAbsent(modelId, spec)
                 installedRecords[modelId] = record
@@ -257,6 +270,12 @@ class DefaultModelRepository(
         val persistedActive = doc.activeModelId?.let(::ModelId)
         if (persistedActive != null && nextStates[persistedActive] is InstalledModelState.Ready) {
             _activeModelId.value = persistedActive
+        } else if (persistedActive != null) {
+            _activeModelId.value = null
+            migratedAny = true
+        }
+        if (migratedAny) {
+            persistRegistry()
         }
     }
 

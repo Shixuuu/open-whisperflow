@@ -60,14 +60,18 @@ class CatalogAndRepositoryTest {
         assertTrue(models.size >= 7)
 
         val recommended = models.first { it.recommended }
-        assertEquals("Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4", recommended.repoId)
+        assertEquals("cohere-nano-int8-official", recommended.id.value)
+        assertEquals("csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8", recommended.repoId)
         assertEquals(EngineKind.OFFLINE_COHERE, recommended.engineKind)
-        assertEquals(Quantization.INT4, recommended.quantization)
+        assertEquals(Quantization.INT8, recommended.quantization)
         assertEquals(14, recommended.languages.size)
-        assertTrue(recommended.files.any { it.relativePath == "encoder.onnx.data" && !it.sha256.isNullOrBlank() })
+        assertTrue(recommended.files.none { it.relativePath.endsWith(".onnx.data") })
+        assertTrue(recommended.files.any { it.relativePath == "cohere-encoder.int8.onnx" && !it.sha256.isNullOrBlank() })
+        assertTrue(recommended.files.any { it.relativePath == "cohere-decoder.int8.onnx" && !it.sha256.isNullOrBlank() })
         assertTrue(recommended.files.any { it.relativePath == "tokens.txt" && !it.sha256.isNullOrBlank() })
 
         val repoIds = models.map { it.repoId }.toSet()
+        assertFalse("Crashing Sporer int4 must not appear in catalog", "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4" in repoIds)
         assertTrue("csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8" in repoIds)
         assertTrue("csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17" in repoIds)
         assertTrue("csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26" in repoIds)
@@ -129,6 +133,85 @@ class CatalogAndRepositoryTest {
         reloaded.removeModel(testSpec.id)
         assertEquals(InstalledModelState.NotInstalled, reloaded.installedStates.value[testSpec.id])
         assertNull(reloaded.activeModelId.value)
+    }
+
+    @Test
+    fun loadCatalogQuarantinesLegacyCrashingInt4AndMigratesActiveModel() = runTest {
+        val badDir = File(tempDir, "cohere-nano-int4").apply { mkdirs() }
+        File(badDir, ModelDownloader.READY_MARKER_FILE).writeText("ready\n")
+        File(badDir, "encoder.onnx").writeText("stub")
+
+        val safeDir = File(tempDir, "sensevoice-multi").apply { mkdirs() }
+        File(safeDir, ModelDownloader.READY_MARKER_FILE).writeText("ready\n")
+        File(safeDir, "model.int8.onnx").writeText("stub")
+        File(safeDir, "tokens.txt").writeText("a 0\n")
+
+        val legacyRegistry = """
+            {
+              "version": 1,
+              "activeModelId": "cohere-nano-int4",
+              "installed": [
+                {
+                  "spec": {
+                    "id": "cohere-nano-int4",
+                    "displayName": "Cohere Transcribe 2.0 Nano (int4)",
+                    "repoId": "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4",
+                    "engineKind": "OFFLINE_COHERE",
+                    "quantization": "INT4",
+                    "languages": ["en"],
+                    "totalSizeBytes": 479912093,
+                    "license": "Apache-2.0",
+                    "origin": "CURATED_REMOTE",
+                    "streaming": false,
+                    "files": [
+                      {"relativePath": "encoder.onnx", "sizeBytes": 100, "role": "ENCODER"},
+                      {"relativePath": "encoder.onnx.data", "sizeBytes": 200, "role": "EXTERNAL_DATA"}
+                    ],
+                    "tagline": "legacy"
+                  },
+                  "localDirPath": "${badDir.absolutePath.replace("\\", "\\\\")}",
+                  "installedAtMs": 1000
+                },
+                {
+                  "spec": {
+                    "id": "sensevoice-multi",
+                    "displayName": "SenseVoice Multi (int8)",
+                    "repoId": "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
+                    "engineKind": "OFFLINE_SENSE_VOICE",
+                    "quantization": "INT8",
+                    "languages": ["zh", "en"],
+                    "totalSizeBytes": 239549735,
+                    "license": "Apache-2.0",
+                    "origin": "CURATED_REMOTE",
+                    "streaming": false,
+                    "files": [
+                      {"relativePath": "model.int8.onnx", "sizeBytes": 100, "role": "MODEL"},
+                      {"relativePath": "tokens.txt", "sizeBytes": 10, "role": "TOKENS"}
+                    ],
+                    "tagline": "safe"
+                  },
+                  "localDirPath": "${safeDir.absolutePath.replace("\\", "\\\\")}",
+                  "installedAtMs": 2000
+                }
+              ]
+            }
+        """.trimIndent()
+        File(tempDir, DefaultModelRepository.REGISTRY_FILE_NAME).writeText(legacyRegistry)
+
+        val downloader = ModelDownloader(baseUrl = server.url("/").toString())
+        val repo = DefaultModelRepository(
+            context = context,
+            downloader = downloader,
+            modelsRootDir = tempDir,
+            bundledDefaultModel = false,
+        )
+        repo.loadCatalog()
+
+        assertFalse("Legacy crashing int4 directory must be deleted", badDir.exists())
+        assertFalse(repo.installedStates.value.containsKey(ModelId("cohere-nano-int4")))
+        assertEquals(ModelId("sensevoice-multi"), repo.activeModelId.value)
+        val persisted = File(tempDir, DefaultModelRepository.REGISTRY_FILE_NAME).readText()
+        assertFalse(persisted.contains("cohere-nano-int4"))
     }
 
     @Test

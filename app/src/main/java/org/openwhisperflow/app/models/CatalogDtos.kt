@@ -90,7 +90,7 @@ internal data class HfTreeEntryDto(
     val lfs: HfLfsDto? = null,
 )
 
-const val DEFAULT_CURATED_MODEL_ID = "cohere-nano-int4"
+const val DEFAULT_CURATED_MODEL_ID = "cohere-nano-int8-official"
 const val CATALOG_ASSET_NAME = "catalog.json"
 
 internal val ModelHubJson: Json = Json {

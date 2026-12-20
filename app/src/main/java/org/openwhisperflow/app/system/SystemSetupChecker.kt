@@ -2,6 +2,7 @@ package org.openwhisperflow.app.system
 
 import android.Manifest
 import android.app.NotificationManager
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -60,6 +61,12 @@ class SystemSetupChecker {
     }
 
     fun isDefaultDigitalAssistant(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = context.getSystemService(RoleManager::class.java)
+            if (roleManager != null && runCatching { roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT) }.getOrDefault(false)) {
+                return true
+            }
+        }
         val resolver = context.contentResolver
         val expectedService = ComponentName(context, WhisperFlowVoiceInteractionService::class.java)
         val assistantSetting = Settings.Secure.getString(resolver, "assistant")

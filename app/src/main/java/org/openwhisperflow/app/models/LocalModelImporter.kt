@@ -175,6 +175,12 @@ class LocalModelImporter(
                 )
             }
             File(targetDir, ModelDownloader.READY_MARKER_FILE).writeText("ready\n", Charsets.UTF_8)
+            val copiedFiles = targetDir.listFiles()?.toList().orEmpty()
+            val graphError = OnnxRuntimeCompatibility.findUnsafeOnnxFile(copiedFiles)
+            if (graphError != null) {
+                targetDir.deleteRecursively()
+                return ImportResult.Error(graphError)
+            }
             val spec = ModelSpec(
                 id = ModelId(idValue),
                 displayName = rawName,
@@ -263,6 +269,10 @@ class LocalModelImporter(
 
             val hint = listOfNotNull(dirNameHint, *cleaned.toTypedArray()).joinToString(" ").lowercase(Locale.US)
             val quant = detectQuantization(usableFiles + listOfNotNull(dirNameHint))
+            val compatError = OnnxRuntimeCompatibility.incompatibilityReason(usableFiles, quant, dirNameHint)
+            if (compatError != null) {
+                return ModelInspectionResult.Unsupported(compatError)
+            }
             val hasPreprocess = baseNamesLower.any { it.contains("preprocess") && it.endsWith(".onnx") }
             val hasUncached = baseNamesLower.any { it.contains("uncached_decode") && it.endsWith(".onnx") }
             val hasCached = baseNamesLower.any { it.contains("cached_decode") && it.endsWith(".onnx") }

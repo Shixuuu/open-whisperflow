@@ -18,8 +18,8 @@ class SherpaConfigFactoryTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    @Test
-    fun mapsCohereTranscribeInt4WithExternalDataFiles() {
+    @Test(expected = ModelValidationException::class)
+    fun rejectsCohereTranscribeInt4ExternalDataSpec() {
         val dir = tempFolder.newFolder("cohere-int4")
         val files = listOf(
             createFile(dir, "encoder.onnx", FileRole.ENCODER),
@@ -36,16 +36,30 @@ class SherpaConfigFactoryTest {
             files = files,
         )
 
-        val resolved = SherpaConfigFactory.build(spec, dir, numThreads = 2)
-        assertTrue(resolved is ResolvedSherpaConfig.Offline)
-        val cohere = (resolved as ResolvedSherpaConfig.Offline).config.modelConfig.cohereTranscribe
-        assertEquals(File(dir, "encoder.onnx").absolutePath, cohere.encoder)
-        assertEquals(File(dir, "decoder.onnx").absolutePath, cohere.decoder)
-        assertEquals("en", cohere.language)
-        assertTrue(cohere.usePunct)
-        assertTrue(cohere.useItn)
-        assertEquals(File(dir, "tokens.txt").absolutePath, resolved.config.modelConfig.tokens)
-        assertEquals(2, resolved.config.modelConfig.numThreads)
+        SherpaConfigFactory.build(spec, dir, numThreads = 2)
+    }
+
+    @Test(expected = ModelValidationException::class)
+    fun rejectsOnnxGraphWithSymmetricMatMulNBitsWithoutZeroPoints() {
+        val dir = tempFolder.newFolder("matmul-nbits")
+        val enc = File(dir, "encoder.onnx").apply {
+            writeText("onnx-proto MatMulNBits block_size 32")
+        }
+        val dec = File(dir, "decoder.onnx").apply { writeText("stub-decoder") }
+        val tok = File(dir, "tokens.txt").apply { writeText("a 0\n") }
+        val files = listOf(
+            ModelFileSpec("encoder.onnx", enc.length(), role = FileRole.ENCODER),
+            ModelFileSpec("decoder.onnx", dec.length(), role = FileRole.DECODER),
+            ModelFileSpec("tokens.txt", tok.length(), role = FileRole.TOKENS),
+        )
+        val spec = modelSpec(
+            id = "imported-cohere-bad",
+            engineKind = EngineKind.OFFLINE_COHERE,
+            quantization = Quantization.INT8,
+            files = files,
+        )
+
+        SherpaConfigFactory.build(spec, dir)
     }
 
     @Test

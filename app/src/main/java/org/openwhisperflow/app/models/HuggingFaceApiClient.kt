@@ -164,6 +164,12 @@ class HuggingFaceApiClient(
             is ModelInspectionResult.Valid -> inspection
             else -> return null
         }
+        val compatError = OnnxRuntimeCompatibility.incompatibilityReason(
+            fileNames = valid.files,
+            quantization = valid.quantization,
+            repoOrDirHint = summary.repoId,
+        )
+        if (compatError != null) return null
         val selectedByName = preferredFiles.associateBy { it.path }
         val fileSpecs = valid.files.mapNotNull { name ->
             val repoFile = selectedByName[name] ?: return@mapNotNull null
@@ -197,12 +203,13 @@ class HuggingFaceApiClient(
     private fun selectPreferredQuantFiles(files: List<HfRepoFile>): List<HfRepoFile> {
         val hasInt8 = files.any { it.quantization == Quantization.INT8 }
         val hasInt4 = files.any { it.quantization == Quantization.INT4 }
+        val hasExternalData = files.any { it.path.lowercase(Locale.US).endsWith(".onnx.data") }
         return when {
-            hasInt4 -> files.filter {
-                it.quantization == Quantization.INT4 || it.quantization == Quantization.UNKNOWN
-            }
             hasInt8 -> files.filter {
                 it.quantization == Quantization.INT8 || it.quantization == Quantization.UNKNOWN
+            }
+            hasInt4 && !hasExternalData -> files.filter {
+                it.quantization == Quantization.INT4 || it.quantization == Quantization.UNKNOWN
             }
             else -> files
         }

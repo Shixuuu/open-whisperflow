@@ -139,9 +139,9 @@ class MainViewModel(
 
         _homeState.value = HomeUiState(
             activeModelId = targetSpec?.id,
-            activeModelName = targetSpec?.displayName ?: "Cohere Transcribe 2.0 Nano",
-            activeModelQuant = targetSpec?.quantization ?: Quantization.INT4,
-            activeModelSizeBytes = targetSpec?.totalSizeBytes ?: 457_700_000L,
+            activeModelName = targetSpec?.displayName ?: "Cohere Transcribe 2.0 Nano (int8)",
+            activeModelQuant = targetSpec?.quantization ?: Quantization.INT8,
+            activeModelSizeBytes = targetSpec?.totalSizeBytes ?: 954_701_982L,
             activeModelLanguageCount = targetSpec?.languages?.size ?: 14,
             activeModelStreaming = targetSpec?.streaming ?: false,
             activeModelIsDefault = targetSpec?.recommended ?: true,
@@ -238,7 +238,7 @@ class MainViewModel(
                 .collect()
             if (modelRepository.installedStates.value[modelId] is InstalledModelState.Ready) {
                 if (modelRepository.activeModelId.value == modelId && appContainer.keepPrewarmed.value) {
-                    appContainer.dictationCoordinator.prewarmActiveModel()
+                    appContainer.dictationCoordinator.prewarmActiveModel(modelId)
                 }
                 showSnackbar("Model ready for dictation", isError = false)
             }
@@ -259,7 +259,7 @@ class MainViewModel(
                     appContainer.ensureCompanionAutocorrectDownloaded()
                 }
                 if (appContainer.keepPrewarmed.value) {
-                    appContainer.dictationCoordinator.prewarmActiveModel()
+                    appContainer.dictationCoordinator.prewarmActiveModel(modelId)
                 }
             }.onFailure { error ->
                 showSnackbar(error.message ?: "Could not activate model", isError = true)
@@ -541,7 +541,7 @@ class MainViewModel(
 
     companion object {
         private const val SEARCH_DEBOUNCE_MS = 400L
-        private const val DEFAULT_COHERE_MODEL_ID = "cohere-nano-int4"
+        private const val DEFAULT_COHERE_MODEL_ID = "cohere-nano-int8-official"
 
         fun factory(context: Context): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {

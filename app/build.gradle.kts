@@ -42,10 +42,10 @@ fun downloadVerified(url: String, target: File, expectedSha256: String) {
     }
 }
 
-val sherpaOnnxVersion = "2.0.4"
+val sherpaOnnxVersion = "2.0.4-cohere2"
 val sherpaOnnxAarUrl =
-    "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaOnnxVersion/sherpa-onnx-$sherpaOnnxVersion.aar"
-val sherpaOnnxSha256 = "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc"
+    "https://github.com/Shixuuu/whisperflow-android/releases/download/v0.1.0/sherpa-onnx-$sherpaOnnxVersion.aar"
+val sherpaOnnxSha256 = "b2f9c30dc0633fab7f2109b9709ee2749bfc51a83311abbde3381ee2fdfc0f6a"
 val sherpaOnnxAarFile = layout.projectDirectory.file("libs/sherpa-onnx-$sherpaOnnxVersion.aar").asFile
 
 val downloadSherpaOnnx by tasks.registering {
@@ -94,13 +94,11 @@ val downloadOrtHeaders by tasks.registering {
 
 val bundleDefaultModel = (findProperty("bundleDefaultModel") as String?)?.toBooleanStrictOrNull() ?: false
 val bundleAutocorrectModel = (findProperty("bundleAutocorrectModel") as String?)?.toBooleanStrictOrNull() ?: false
-val bundledModelRepo = "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4"
-val bundledModelDir = layout.projectDirectory.dir("src/main/assets/models/cohere-nano-int4").asFile
+val bundledModelRepo = "csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8"
+val bundledModelDir = layout.projectDirectory.dir("src/main/assets/models/cohere-nano-int8-official").asFile
 val bundledModelFiles = mapOf(
-    "encoder.onnx" to "fe9533c8ca1751a387f953dee23630b93af3a4200753e8c9adc024fb8d13f8c2",
-    "encoder.onnx.data" to "11578f6b291907a062353bdd0fdfb96d68bf12283b007d9638e5fbd0ae24d984",
-    "decoder.onnx" to "f0db3d94f839be3df57a68ae9141d5581b9ce3925abc3af9a5ff1d7cdffaa8ba",
-    "decoder.onnx.data" to "d920308c540eda9bbd5b704ceb0abfc4bc89c8621c86903418baf24c3a786369",
+    "cohere-encoder.int8.onnx" to "7625f9d004119645e2060e4838ac89eeece62b7908d69b210a4d33af56723104",
+    "cohere-decoder.int8.onnx" to "2cf352c3c11f894d5bee528a5adbaa66751dd541655996085e3fb0d7a52ed706",
     "tokens.txt" to "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
 )
 val bundledAutocorrectRepo = "vikasghodke/quietchip-grammar-coedit-small-onnx"
@@ -116,7 +114,7 @@ val bundledAutocorrectFiles = mapOf(
 
 val downloadBundledDefaultModel by tasks.registering {
     group = "setup"
-    description = "Downloads default Cohere Transcribe 2.0 Nano int4 model (and optional CoEdIT-small autocorrect model when -PbundleAutocorrectModel=true)."
+    description = "Downloads default Cohere Transcribe 2.0 Nano int8 model (and optional CoEdIT-small autocorrect model when -PbundleAutocorrectModel=true)."
     onlyIf { bundleDefaultModel || bundleAutocorrectModel }
     outputs.dir(bundledModelDir)
 
@@ -163,7 +161,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "BUNDLED_DEFAULT_MODEL", bundleDefaultModel.toString())
-        buildConfigField("String", "BUNDLED_MODEL_ASSET_DIR", "\"models/cohere-nano-int4\"")
+        buildConfigField("String", "BUNDLED_MODEL_ASSET_DIR", "\"models/cohere-nano-int8-official\"")
         buildConfigField("String", "DEFAULT_MODEL_REPO_ID", "\"$bundledModelRepo\"")
         buildConfigField("boolean", "BUNDLED_AUTOCORRECT_MODEL", bundleAutocorrectModel.toString())
         buildConfigField("String", "BUNDLED_AUTOCORRECT_ASSET_DIR", "\"models/quietchip-grammar-coedit-small-onnx\"")

@@ -3,7 +3,7 @@
 ## Device Setup
 
 1. **Install the APK**: Sideload `app/build/outputs/apk/release/app-release.apk` (`arm64-v8a`, signed and directly installable).
-2. **Download the default models**: Open the app and tap **Download** on **Cohere Transcribe 2.0 Nano (INT4)** (~458 MB). The companion contextual autocorrect model (**CoEdIT Small INT8**, ~93 MB) downloads automatically alongside it.
+2. **Download the default models**: Open the app and tap **Download** on **Cohere Transcribe 2.0 Nano (int8)** (~911 MB, official self-contained k2-fsa export). The companion contextual autocorrect model (**CoEdIT Small INT8**, ~93 MB) downloads automatically alongside it.
 3. **Grant permissions** (directly from the Home screen checklist):
    - **Microphone** (`RECORD_AUDIO`) — captures 16 kHz mono audio immediately on trigger.
    - **Power Button Trigger** — **Settings > Apps > Default apps > Digital assistant app > Open WhisperFlow**.
@@ -21,8 +21,7 @@ First launch makes **zero network calls**. Included models:
 
 | Model | Engine | Quant | Size | Languages |
 | --- | --- | --- | ---: | --- |
-| `Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4` *(default)* | Cohere Transcribe | `INT4` | 458 MB | 14 |
-| `csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8` | Cohere Transcribe | `INT8` | 911 MB | 14 |
+| `csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8` *(default)* | Cohere Transcribe | `INT8` | 911 MB | 14 |
 | `csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17` | Zipformer Streaming | `INT8` | 42 MB | EN |
 | `csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26` | Zipformer Streaming | `INT8` | 69 MB | EN |
 | `csukuangfj/sherpa-onnx-moonshine-tiny-en-int8` | Moonshine | `INT8` | 119 MB | EN |
@@ -48,7 +47,7 @@ Tap **Import** in the Models tab to pick a downloaded Hugging Face folder or fil
 - **Android SDK** (`ANDROID_HOME` or `local.properties` with `sdk.dir=...`): `platform-tools`, `platforms;android-35`, `build-tools;35.0.0`, `ndk;27.2.12479018`, `cmake;3.22.1`.
 
 On first build, Gradle automatically downloads and SHA-256 verifies:
-- `sherpa-onnx-2.0.4.aar` into gitignored `app/libs/`
+- `sherpa-onnx-2.0.4-cohere2.aar` (official `v2.0.4` + upstream Cohere 2.0 Nano commit `6c0b71b6`) into gitignored `app/libs/`
 - ONNX Runtime `1.28.2` C headers into `app/build/ort-headers/` (to compile the 14.3 KiB `libowf_ort_jni.so` bridge).
 
 ### Build Commands
@@ -57,10 +56,10 @@ On first build, Gradle automatically downloads and SHA-256 verifies:
 # Thin release APK (arm64-v8a, ~48 MB; downloads models on first launch)
 ./gradlew assembleRelease
 
-# Offline release APK with Cohere Transcribe 2.0 Nano INT4 bundled (+458 MB)
+# Offline release APK with Cohere Transcribe 2.0 Nano INT8 bundled (+911 MB)
 ./gradlew assembleRelease -PbundleDefaultModel=true
 
-# Offline release APK with both Cohere Nano INT4 and CoEdIT-Small INT8 bundled
+# Offline release APK with both Cohere Nano INT8 and CoEdIT-Small INT8 bundled
 ./gradlew assembleRelease -PbundleDefaultModel=true -PbundleAutocorrectModel=true
 
 # Debug APK (arm64-v8a + x86_64; pass -PallAbis=true for all 4 ABIs)

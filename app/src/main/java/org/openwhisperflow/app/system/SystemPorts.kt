@@ -56,7 +56,7 @@ object NoOpAudioCaptureSource : AudioCaptureSource {
 }
 
 object UnconfiguredAsrSessionHost : AsrSessionHost {
-    private val defaultModelId = ModelId("cohere-nano-int4")
+    private val defaultModelId = ModelId("cohere-nano-int8-official")
 
     override suspend fun prewarmActiveModel(listener: AsrSessionListener): Result<AsrReadyInfo> {
         val reason = "No ASR engine configured"

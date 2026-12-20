@@ -254,23 +254,23 @@ class SherpaOnnxAsrEngineTest {
 
     private fun createCohereInstalledModel(): InstalledModel {
         val dir = tempFolder.newFolder("cohere-ready")
-        val encoder = File(dir, "encoder.onnx").apply { writeText("enc") }
-        val decoder = File(dir, "decoder.onnx").apply { writeText("dec") }
+        val encoder = File(dir, "cohere-encoder.int8.onnx").apply { writeText("enc") }
+        val decoder = File(dir, "cohere-decoder.int8.onnx").apply { writeText("dec") }
         val tokens = File(dir, "tokens.txt").apply { writeText("tok") }
         val spec = ModelSpec(
-            id = ModelId("cohere-nano-int4"),
-            displayName = "Cohere Transcribe 2.0 Nano",
-            repoId = "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4",
+            id = ModelId("cohere-nano-int8-official"),
+            displayName = "Cohere Transcribe 2.0 Nano (int8)",
+            repoId = "csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8",
             engineKind = EngineKind.OFFLINE_COHERE,
-            quantization = Quantization.INT4,
+            quantization = Quantization.INT8,
             languages = listOf("en"),
             totalSizeBytes = encoder.length() + decoder.length() + tokens.length(),
             license = "Apache-2.0",
             origin = ModelOrigin.CURATED_REMOTE,
             streaming = false,
             files = listOf(
-                ModelFileSpec("encoder.onnx", encoder.length(), role = FileRole.ENCODER),
-                ModelFileSpec("decoder.onnx", decoder.length(), role = FileRole.DECODER),
+                ModelFileSpec("cohere-encoder.int8.onnx", encoder.length(), role = FileRole.ENCODER),
+                ModelFileSpec("cohere-decoder.int8.onnx", decoder.length(), role = FileRole.DECODER),
                 ModelFileSpec("tokens.txt", tokens.length(), role = FileRole.TOKENS),
             ),
             tagline = "default",

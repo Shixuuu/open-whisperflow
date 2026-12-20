@@ -16,6 +16,7 @@ import org.openwhisperflow.app.core.AUDIO_SAMPLE_RATE_HZ
 import org.openwhisperflow.app.core.EngineKind
 import org.openwhisperflow.app.core.FileRole
 import org.openwhisperflow.app.core.ModelSpec
+import org.openwhisperflow.app.models.OnnxRuntimeCompatibility
 
 class ModelValidationException(message: String) : IllegalArgumentException(message)
 
@@ -67,7 +68,17 @@ object SherpaConfigFactory {
             )
         }
 
+        val specReason = OnnxRuntimeCompatibility.incompatibilityReason(spec)
+        if (specReason != null) {
+            throw ModelValidationException(specReason)
+        }
+
         verifyDeclaredFiles(spec, modelDir)
+
+        val graphReason = OnnxRuntimeCompatibility.findUnsafeOnnxFile(dirFiles)
+        if (graphReason != null) {
+            throw ModelValidationException(graphReason)
+        }
 
         return when (spec.engineKind) {
             EngineKind.ONLINE_TRANSDUCER -> buildOnlineTransducer(spec, modelDir, dirFiles, threads, safeProvider)

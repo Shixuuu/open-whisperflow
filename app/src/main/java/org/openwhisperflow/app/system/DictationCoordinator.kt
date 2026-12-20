@@ -493,6 +493,6 @@ class DictationCoordinator(
 
     companion object {
         const val SILENCE_TICK_INTERVAL_MS = 100L
-        val DEFAULT_MODEL_ID = ModelId("cohere-nano-int4")
+        val DEFAULT_MODEL_ID = ModelId("cohere-nano-int8-official")
     }
 }

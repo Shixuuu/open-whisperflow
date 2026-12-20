@@ -1,56 +1,10 @@
 {
-  "version": 1,
-  "defaultModelId": "cohere-nano-int4",
+  "version": 2,
+  "defaultModelId": "cohere-nano-int8-official",
   "models": [
     {
-      "id": "cohere-nano-int4",
-      "displayName": "Cohere Transcribe 2.0 Nano (int4)",
-      "repoId": "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4",
-      "engineKind": "OFFLINE_COHERE",
-      "quantization": "INT4",
-      "languages": ["en", "fr", "de", "it", "es", "pt", "el", "nl", "pl", "zh", "ja", "ko", "vi", "ar"],
-      "totalSizeBytes": 479912093,
-      "license": "Apache-2.0",
-      "origin": "CURATED_REMOTE",
-      "streaming": false,
-      "recommended": true,
-      "tagline": "Recommended default · 14 languages, fast int4 quantization with punctuation & ITN",
-      "files": [
-        {
-          "relativePath": "encoder.onnx",
-          "sizeBytes": 378953,
-          "sha256": "fe9533c8ca1751a387f953dee23630b93af3a4200753e8c9adc024fb8d13f8c2",
-          "role": "ENCODER"
-        },
-        {
-          "relativePath": "encoder.onnx.data",
-          "sizeBytes": 375134208,
-          "sha256": "11578f6b291907a062353bdd0fdfb96d68bf12283b007d9638e5fbd0ae24d984",
-          "role": "EXTERNAL_DATA"
-        },
-        {
-          "relativePath": "decoder.onnx",
-          "sizeBytes": 329228,
-          "sha256": "f0db3d94f839be3df57a68ae9141d5581b9ce3925abc3af9a5ff1d7cdffaa8ba",
-          "role": "DECODER"
-        },
-        {
-          "relativePath": "decoder.onnx.data",
-          "sizeBytes": 103862272,
-          "sha256": "d920308c540eda9bbd5b704ceb0abfc4bc89c8621c86903418baf24c3a786369",
-          "role": "EXTERNAL_DATA"
-        },
-        {
-          "relativePath": "tokens.txt",
-          "sizeBytes": 207432,
-          "sha256": "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
-          "role": "TOKENS"
-        }
-      ]
-    },
-    {
       "id": "cohere-nano-int8-official",
-      "displayName": "Cohere Transcribe 2.0 Nano (int8 Official)",
+      "displayName": "Cohere Transcribe 2.0 Nano (int8)",
       "repoId": "csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8",
       "engineKind": "OFFLINE_COHERE",
       "quantization": "INT8",
@@ -59,8 +13,8 @@
       "license": "Apache-2.0",
       "origin": "CURATED_REMOTE",
       "streaming": false,
-      "recommended": false,
-      "tagline": "Official k2-fsa export · highest Cohere Nano accuracy across 14 languages",
+      "recommended": true,
+      "tagline": "Recommended default · official k2-fsa int8 export across 14 languages with punctuation & ITN",
       "files": [
         {
           "relativePath": "cohere-encoder.int8.onnx",
@@ -77,7 +31,7 @@
         {
           "relativePath": "tokens.txt",
           "sizeBytes": 207432,
-          "sha256": null,
+          "sha256": "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
           "role": "TOKENS"
         }
       ]

@@ -16,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -176,6 +178,14 @@ class WhisperFlowVoiceInteractionSession(
         w.navigationBarColor = Color.TRANSPARENT
         applyDisplayCutoutMode(w)
         WindowCompat.setDecorFitsSystemWindows(w, false)
+        val controller = WindowCompat.getInsetsController(w, w.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (context.appContainer.overlayPresentationMode.value == OverlayPresentationMode.DYNAMIC_ISLAND) {
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.statusBars())
+        }
     }
 
     private fun applyDisplayCutoutMode(window: android.view.Window) {

@@ -169,8 +169,15 @@ class HuggingFaceApiClientTest {
     }
 
     @Test
-    fun listRepoFilesDetectsQuantizationAndBuildsDownloadableModelSpec() = runTest {
-        val treeJson = """
+    fun listRepoFilesBuildsSelfContainedInt8SpecAndRejectsCrashingInt4ExternalData() = runTest {
+        val int8Tree = """
+            [
+              {"type":"file","path":"cohere-encoder.int8.onnx","size":700,"lfs":{"oid":"aaa","size":700}},
+              {"type":"file","path":"cohere-decoder.int8.onnx","size":200,"lfs":{"oid":"bbb","size":200}},
+              {"type":"file","path":"tokens.txt","size":50}
+            ]
+        """.trimIndent()
+        val int4Tree = """
             [
               {"type":"file","path":"encoder.onnx","size":100,"lfs":{"oid":"aaa","size":100}},
               {"type":"file","path":"encoder.onnx.data","size":500,"lfs":{"oid":"bbb","size":500}},
@@ -179,7 +186,8 @@ class HuggingFaceApiClientTest {
               {"type":"file","path":"tokens.txt","size":50}
             ]
         """.trimIndent()
-        server.enqueue(MockResponse().setResponseCode(200).setBody(treeJson))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(int8Tree))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(int4Tree))
 
         val client = HuggingFaceApiClient(
             cacheDir = cacheDir,
@@ -187,22 +195,25 @@ class HuggingFaceApiClientTest {
             clock = { nowMs.get() },
         )
 
-        val filesRes = client.listRepoFiles("Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4") as HfResult.Success
-        assertEquals(5, filesRes.data.size)
-
-        val summary = HfModelSummary(
-            repoId = "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4",
+        val int8Files = client.listRepoFiles("csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8") as HfResult.Success
+        assertEquals(3, int8Files.data.size)
+        val int8Summary = HfModelSummary(
+            repoId = "csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8",
             downloads = 2500,
             likes = 77,
             tags = listOf("onnx", "en", "fr", "license:apache-2.0"),
             pipelineTag = "automatic-speech-recognition",
             lastModified = null,
         )
-        val spec = client.buildModelSpec(summary, filesRes.data)
+        val spec = client.buildModelSpec(int8Summary, int8Files.data)
         assertNotNull(spec)
         assertEquals(EngineKind.OFFLINE_COHERE, spec!!.engineKind)
-        assertEquals(Quantization.INT4, spec.quantization)
+        assertEquals(Quantization.INT8, spec.quantization)
         assertEquals("apache-2.0", spec.license)
-        assertEquals(1030L, spec.totalSizeBytes)
+        assertEquals(950L, spec.totalSizeBytes)
+
+        val int4Files = client.listRepoFiles("Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4") as HfResult.Success
+        val int4Summary = int8Summary.copy(repoId = "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4")
+        assertNull(client.buildModelSpec(int4Summary, int4Files.data))
     }
 }

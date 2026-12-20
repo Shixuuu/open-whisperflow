@@ -12,6 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -45,6 +47,7 @@ class AssistFallbackActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val container = appContainer
+        applyStatusBarVisibility(container.overlayPresentationMode.value)
         val coordinator = container.dictationCoordinator
         val source = if (intent?.getStringExtra(EXTRA_TRIGGER_SOURCE) == SOURCE_IN_APP_TEST) {
             TriggerSource.IN_APP_TEST
@@ -79,6 +82,12 @@ class AssistFallbackActivity : ComponentActivity() {
         coordinator.startSession(source)
 
         lifecycleScope.launch {
+            container.overlayPresentationMode.collect { mode ->
+                applyStatusBarVisibility(mode)
+            }
+        }
+
+        lifecycleScope.launch {
             coordinator.uiState
                 .map { it.isEditing }
                 .distinctUntilChanged()
@@ -92,6 +101,12 @@ class AssistFallbackActivity : ComponentActivity() {
                             },
                     )
                 }
+        }
+
+        lifecycleScope.launch {
+            container.overlayPresentationMode.collect { mode ->
+                applyStatusBarVisibility(mode)
+            }
         }
 
         lifecycleScope.launch {
@@ -112,6 +127,17 @@ class AssistFallbackActivity : ComponentActivity() {
         super.onPause()
         if (isFinishing.not()) {
             appContainer.dictationCoordinator.onSystemDismissed()
+        }
+    }
+
+    private fun applyStatusBarVisibility(mode: OverlayPresentationMode) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (mode == OverlayPresentationMode.DYNAMIC_ISLAND) {
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.statusBars())
         }
     }
 

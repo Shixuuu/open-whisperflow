@@ -135,10 +135,10 @@ class AppScreenshotTest {
     }
 
     private fun sampleHomePrewarmed() = HomeUiState(
-        activeModelId = ModelId("cohere-nano-int4"),
-        activeModelName = "Cohere Transcribe 2.0 Nano",
-        activeModelQuant = Quantization.INT4,
-        activeModelSizeBytes = 479_912_093L,
+        activeModelId = ModelId("cohere-nano-int8-official"),
+        activeModelName = "Cohere Transcribe 2.0 Nano (int8)",
+        activeModelQuant = Quantization.INT8,
+        activeModelSizeBytes = 954_701_982L,
         activeModelLanguageCount = 14,
         activeModelStreaming = false,
         activeModelIsDefault = true,
