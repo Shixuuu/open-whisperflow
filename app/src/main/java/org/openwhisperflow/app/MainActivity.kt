@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     onToggleKeepPrewarmed = vm::toggleKeepPrewarmed,
+                    onToggleAutocorrect = vm::toggleAutocorrect,
                     onSelectOverlayMode = vm::selectOverlayPresentationMode,
                     onSilenceTimeoutChange = vm::setSilenceTimeoutMs,
                     onRequestNotifications = {

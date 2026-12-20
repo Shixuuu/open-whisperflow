@@ -68,6 +68,7 @@ fun HomeScreen(
     onOpenAssistantSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onToggleKeepPrewarmed: (Boolean) -> Unit,
+    onToggleAutocorrect: (Boolean) -> Unit = {},
     onSelectOverlayMode: (OverlayPresentationMode) -> Unit = {},
     onSilenceTimeoutChange: (Long) -> Unit = {},
     onRequestNotifications: () -> Unit = {},
@@ -169,10 +170,21 @@ fun HomeScreen(
 
         Spacer(Modifier.height(12.dp))
         UmberReveal(delayMs = 160) {
-            KeepPrewarmedRow(
-                checked = state.keepPrewarmed,
-                onCheckedChange = onToggleKeepPrewarmed,
-            )
+            HairlineCard(contentPadding = PaddingValues(0.dp)) {
+                ToggleOptionRow(
+                    title = "Autocorrect",
+                    checked = state.autocorrectEnabled,
+                    contentDescription = "Enable contextual autocorrect",
+                    onCheckedChange = onToggleAutocorrect,
+                )
+                HorizontalDivider(thickness = 1.dp, color = colors.border)
+                ToggleOptionRow(
+                    title = "Keep pre-warmed",
+                    checked = state.keepPrewarmed,
+                    contentDescription = "Keep model pre-warmed",
+                    onCheckedChange = onToggleKeepPrewarmed,
+                )
+            }
         }
 
         Spacer(Modifier.height(28.dp))
@@ -578,42 +590,41 @@ private fun OverlayModeSegment(
 }
 
 @Composable
-private fun KeepPrewarmedRow(
+private fun ToggleOptionRow(
+    title: String,
     checked: Boolean,
+    contentDescription: String,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val colors = WhisperFlowTheme.colors
     val typography = WhisperFlowTheme.typography
-    HairlineCard(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Text(
+            text = title,
+            style = typography.cardTitle,
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
             modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onCheckedChange(!checked) },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Keep pre-warmed",
-                style = typography.cardTitle,
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                modifier = Modifier
-                    .scale(0.84f)
-                    .semantics { contentDescription = "Keep model pre-warmed" },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.onAccent,
-                    checkedTrackColor = colors.accent,
-                    checkedBorderColor = colors.accent,
-                    uncheckedThumbColor = colors.textSecondary,
-                    uncheckedTrackColor = colors.surfaceSubtle,
-                    uncheckedBorderColor = colors.borderStrong,
-                ),
-            )
-        }
+                .scale(0.84f)
+                .semantics { this.contentDescription = contentDescription },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onAccent,
+                checkedTrackColor = colors.accent,
+                checkedBorderColor = colors.accent,
+                uncheckedThumbColor = colors.textSecondary,
+                uncheckedTrackColor = colors.surfaceSubtle,
+                uncheckedBorderColor = colors.borderStrong,
+            ),
+        )
     }
 }

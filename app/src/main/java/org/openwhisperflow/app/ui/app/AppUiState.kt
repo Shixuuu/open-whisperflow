@@ -52,6 +52,7 @@ data class HomeUiState(
     val assistantReady: Boolean = false,
     val accessibilityReady: Boolean = false,
     val keepPrewarmed: Boolean = true,
+    val autocorrectEnabled: Boolean = true,
     val overlayPresentationMode: OverlayPresentationMode = OverlayPresentationMode.FULL_SCREEN,
     val silenceTimeoutMs: Long = DEFAULT_SILENCE_TIMEOUT_MS,
     val notificationsReady: Boolean = true,

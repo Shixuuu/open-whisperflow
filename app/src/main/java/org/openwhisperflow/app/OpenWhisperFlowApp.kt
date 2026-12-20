@@ -74,6 +74,9 @@ class AppContainer(context: Context) {
     private val _keepPrewarmed = MutableStateFlow(prefs.getBoolean(KEY_KEEP_PREWARMED, true))
     val keepPrewarmed: StateFlow<Boolean> = _keepPrewarmed.asStateFlow()
 
+    private val _autocorrectEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTOCORRECT_ENABLED, true))
+    val autocorrectEnabled: StateFlow<Boolean> = _autocorrectEnabled.asStateFlow()
+
     private val _overlayPresentationMode = MutableStateFlow(readOverlayPresentationMode())
     val overlayPresentationMode: StateFlow<OverlayPresentationMode> = _overlayPresentationMode.asStateFlow()
 
@@ -97,6 +100,7 @@ class AppContainer(context: Context) {
 
     init {
         dictationCoordinator.setSilenceTimeoutMs(_silenceTimeoutMs.value)
+        dictationCoordinator.setAutocorrectEnabled(_autocorrectEnabled.value)
         appScope.launch {
             modelRepository.loadCatalog()
             modelRepository.activeModelId.collect { activeId ->
@@ -107,16 +111,21 @@ class AppContainer(context: Context) {
                     ensureKeepAliveRunning()
                     dictationCoordinator.prewarmActiveModel(activeId)
                 }
-                if (activeId != null && modelRepository.installedStates.value[activeId] is InstalledModelState.Ready) {
+                if (_autocorrectEnabled.value &&
+                    activeId != null &&
+                    modelRepository.installedStates.value[activeId] is InstalledModelState.Ready
+                ) {
                     ensureCompanionAutocorrectDownloaded()
                 }
             }
         }
         appScope.launch(Dispatchers.IO) {
             cleanupLegacyAutocorrectDir()
-            val dir = companionAutocorrectDir()
-            if (autocorrectEngine.isModelInstalled(dir)) {
-                autocorrectEngine.loadFromDirectory(dir)
+            if (_autocorrectEnabled.value) {
+                val dir = companionAutocorrectDir()
+                if (autocorrectEngine.isModelInstalled(dir)) {
+                    autocorrectEngine.loadFromDirectory(dir)
+                }
             }
         }
         appScope.launch {
@@ -132,6 +141,7 @@ class AppContainer(context: Context) {
     }
 
     fun ensureCompanionAutocorrectDownloaded() {
+        if (!_autocorrectEnabled.value) return
         if (autocorrectEngine.isReady.value) return
         if (companionDownloadJob?.isActive == true) return
         companionDownloadJob = appScope.launch(Dispatchers.IO) {
@@ -145,7 +155,7 @@ class AppContainer(context: Context) {
                         modelDownloader.download(spec, targetDir).collect()
                     }
                 }
-                if (autocorrectEngine.isModelInstalled(targetDir)) {
+                if (_autocorrectEnabled.value && autocorrectEngine.isModelInstalled(targetDir)) {
                     autocorrectEngine.loadFromDirectory(targetDir)
                 }
             }
@@ -212,6 +222,21 @@ class AppContainer(context: Context) {
         dictationCoordinator.setSilenceTimeoutMs(clamped)
     }
 
+    fun setAutocorrectEnabled(enabled: Boolean) {
+        _autocorrectEnabled.value = enabled
+        prefs.edit().putBoolean(KEY_AUTOCORRECT_ENABLED, enabled).apply()
+        dictationCoordinator.setAutocorrectEnabled(enabled)
+        if (enabled) {
+            ensureCompanionAutocorrectDownloaded()
+        } else {
+            companionDownloadJob?.cancel()
+            companionDownloadJob = null
+            appScope.launch(Dispatchers.IO) {
+                autocorrectEngine.release()
+            }
+        }
+    }
+
     private fun readOverlayPresentationMode(): OverlayPresentationMode {
         val raw = prefs.getString(KEY_OVERLAY_PRESENTATION_MODE, null)
         return OverlayPresentationMode.entries.firstOrNull { it.name == raw }
@@ -235,6 +260,7 @@ class AppContainer(context: Context) {
     companion object {
         private const val PREFS_NAME = "open_whisperflow_prefs"
         private const val KEY_KEEP_PREWARMED = "keep_prewarmed"
+        private const val KEY_AUTOCORRECT_ENABLED = "autocorrect_enabled"
         private const val KEY_OVERLAY_PRESENTATION_MODE = "overlay_presentation_mode"
         private const val KEY_SILENCE_TIMEOUT_MS = "silence_timeout_ms"
         const val LEGACY_COMPANION_AUTOCORRECT_DIR_NAME = "coedit-small-gec-int8"

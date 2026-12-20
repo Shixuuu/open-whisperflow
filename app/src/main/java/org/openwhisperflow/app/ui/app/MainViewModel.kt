@@ -91,6 +91,8 @@ class MainViewModel(
                 snapshot.copy(overlayPresentationMode = mode)
             }.combine(appContainer.silenceTimeoutMs) { snapshot, timeoutMs ->
                 snapshot.copy(silenceTimeoutMs = timeoutMs)
+            }.combine(appContainer.autocorrectEnabled) { snapshot, enabled ->
+                snapshot.copy(autocorrectEnabled = enabled)
             }.combine(_setupStatus) { snapshot, setup ->
                 snapshot to setup
             }.collect { (snapshot, setup) ->
@@ -158,6 +160,7 @@ class MainViewModel(
             assistantReady = setup.isDefaultAssistant,
             accessibilityReady = setup.isAccessibilityEnabled,
             keepPrewarmed = snapshot.keepPrewarmed,
+            autocorrectEnabled = snapshot.autocorrectEnabled,
             overlayPresentationMode = snapshot.overlayPresentationMode,
             silenceTimeoutMs = snapshot.silenceTimeoutMs,
             notificationsReady = setup.hasNotificationPermission,
@@ -228,6 +231,10 @@ class MainViewModel(
 
     fun setSilenceTimeoutMs(timeoutMs: Long) {
         appContainer.setSilenceTimeoutMs(timeoutMs)
+    }
+
+    fun toggleAutocorrect(enabled: Boolean) {
+        appContainer.setAutocorrectEnabled(enabled)
     }
 
     fun downloadActiveModel() {
@@ -548,6 +555,7 @@ class MainViewModel(
         val keepPrewarmed: Boolean,
         val overlayPresentationMode: OverlayPresentationMode,
         val silenceTimeoutMs: Long = DEFAULT_SILENCE_TIMEOUT_MS,
+        val autocorrectEnabled: Boolean = true,
     )
 
     companion object {

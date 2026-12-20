@@ -74,6 +74,8 @@ class DictationCoordinator(
     private var lastCorrectedPrefix: Pair<String, String>? = null
     @Volatile
     private var prepareOverlayForDelivery: (suspend () -> Unit)? = null
+    @Volatile
+    private var autocorrectEnabled: Boolean = true
 
     val currentState: DictationMachineState
         get() = stateMachine.state
@@ -104,6 +106,15 @@ class DictationCoordinator(
     fun setSilenceTimeoutMs(timeoutMs: Long) {
         scope.launch(mainDispatcher) {
             dispatchInternal(DictationEvent.SetSilenceTimeout(timeoutMs))
+        }
+    }
+
+    fun setAutocorrectEnabled(enabled: Boolean) {
+        autocorrectEnabled = enabled
+        if (!enabled) {
+            scope.launch(mainDispatcher) {
+                cancelLiveAutocorrect(clearSessionTracking = true)
+            }
         }
     }
 
@@ -335,7 +346,7 @@ class DictationCoordinator(
                 (stateMachine.state.session as? DictationState.Finalizing)?.transcript?.rawText.orEmpty()
             }
             if (generation != sessionActiveGeneration) return@launch
-            val finalText = if (rawFinal.isNotBlank() && autocorrector?.isReady?.value == true) {
+            val finalText = if (autocorrectEnabled && rawFinal.isNotBlank() && autocorrector?.isReady?.value == true) {
                 try {
                     autocorrector.correct(rawFinal).ifBlank { rawFinal }
                 } catch (_: Throwable) {
@@ -396,6 +407,7 @@ class DictationCoordinator(
     }
 
     private fun maybeScheduleLiveAutocorrect(rawCommitted: String) {
+        if (!autocorrectEnabled) return
         val corrector = autocorrector ?: return
         if (!corrector.isReady.value) return
         if (stateMachine.state.session !is DictationState.Listening) return

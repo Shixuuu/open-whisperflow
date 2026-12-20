@@ -416,6 +416,28 @@ class DictationCoordinatorTest {
     }
 
     @Test
+    fun disablingAutocorrectSkipsLiveAndFinalCorrection() = runTest {
+        val host = FakeAsrSessionHost().apply { finalText = "she go to work." }
+        val capture = FakeAudioCaptureSource()
+        val injector = FakeTextInjector()
+        val corrector = FakeAutocorrector { "She goes to work." }
+        val coordinator = createCoordinator(host, capture, injector, autocorrector = corrector)
+
+        coordinator.setAutocorrectEnabled(false)
+        coordinator.prewarmActiveModel()
+        runCurrent()
+        coordinator.startSession(TriggerSource.VOICE_ASSISTANT)
+        runCurrent()
+        host.emitPartial("she go to work.", committedPrefix = "she go to work.")
+        runCurrent()
+        coordinator.sendNow()
+        runCurrent()
+
+        assertTrue(corrector.calls.isEmpty())
+        assertEquals(listOf("she go to work."), injector.delivered)
+    }
+
+    @Test
     fun liveStreamingClauseAutocorrectUpdatesCommittedTranscriptAndPreservesPrefix() = runTest {
         val host = FakeAsrSessionHost()
         val capture = FakeAudioCaptureSource()
