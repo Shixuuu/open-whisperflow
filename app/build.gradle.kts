@@ -58,7 +58,42 @@ val downloadSherpaOnnx by tasks.registering {
     }
 }
 
+val ortHeadersVersion = "1.28.2"
+val ortHeadersUrl =
+    "https://github.com/microsoft/onnxruntime/releases/download/v$ortHeadersVersion/onnxruntime-linux-x64-$ortHeadersVersion.tgz"
+val ortHeadersSha256 = "d7209b8751b27b862b0c76332c2e20e203396edb5dab700ecf4bb485cf147415"
+val ortArchiveFile = layout.buildDirectory.file("ort-cache/onnxruntime-linux-x64-$ortHeadersVersion.tgz")
+val ortHeadersDir = layout.buildDirectory.dir("ort-headers")
+
+val downloadOrtHeaders by tasks.registering {
+    group = "setup"
+    description = "Downloads and SHA-256 verifies ONNX Runtime v$ortHeadersVersion C API headers into app/build/ort-headers/."
+    outputs.dir(ortHeadersDir)
+
+    doLast {
+        val archive = ortArchiveFile.get().asFile
+        val outDir = ortHeadersDir.get().asFile
+        val marker = File(outDir, "onnxruntime_c_api.h")
+        if (marker.exists() && fileSha256(marker) == "b69a133143c0da61782b2b02cc8a620d21ac139231fd211719776d10385135c1") {
+            return@doLast
+        }
+        downloadVerified(ortHeadersUrl, archive, ortHeadersSha256)
+        outDir.mkdirs()
+        copy {
+            from(tarTree(resources.gzip(archive))) {
+                include("onnxruntime-linux-x64-$ortHeadersVersion/include/*.h")
+                eachFile {
+                    path = name
+                }
+                includeEmptyDirs = false
+            }
+            into(outDir)
+        }
+    }
+}
+
 val bundleDefaultModel = (findProperty("bundleDefaultModel") as String?)?.toBooleanStrictOrNull() ?: false
+val bundleAutocorrectModel = (findProperty("bundleAutocorrectModel") as String?)?.toBooleanStrictOrNull() ?: false
 val bundledModelRepo = "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4"
 val bundledModelDir = layout.projectDirectory.dir("src/main/assets/models/cohere-nano-int4").asFile
 val bundledModelFiles = mapOf(
@@ -68,26 +103,48 @@ val bundledModelFiles = mapOf(
     "decoder.onnx.data" to "d920308c540eda9bbd5b704ceb0abfc4bc89c8621c86903418baf24c3a786369",
     "tokens.txt" to "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
 )
+val bundledAutocorrectRepo = "vikasghodke/quietchip-grammar-coedit-small-onnx"
+val bundledAutocorrectDir =
+    layout.projectDirectory.dir("src/main/assets/models/quietchip-grammar-coedit-small-onnx").asFile
+val bundledAutocorrectFiles = mapOf(
+    "onnx/encoder_model_quantized.onnx" to "e0702900abf4fa905feae13ba67e6a0b5229170add10b78067482ecbad97d203",
+    "onnx/decoder_model_merged_quantized.onnx" to "bd7fb9b85b603faf4056399433a901a8afde0fe118319b85b7b82e5e7a6822a9",
+    "tokenizer.json" to "4d4b21a8cc7c0407dafd8ac6215269cd05c8e49a521c3580479b567879526160",
+    "config.json" to "f8045e716db6684883b20b6274c39cf59e6e84c148542d33c6d01de7574b6b18",
+    "generation_config.json" to "e6bacb7faf7c3268de56b772c5b53f926545e0507686216bee531d2abc997fba",
+)
 
 val downloadBundledDefaultModel by tasks.registering {
     group = "setup"
-    description = "Downloads default Cohere Transcribe 2.0 Nano int4 model into app/src/main/assets/models/cohere-nano-int4/ when -PbundleDefaultModel=true."
-    onlyIf { bundleDefaultModel }
+    description = "Downloads default Cohere Transcribe 2.0 Nano int4 model (and optional CoEdIT-small autocorrect model when -PbundleAutocorrectModel=true)."
+    onlyIf { bundleDefaultModel || bundleAutocorrectModel }
     outputs.dir(bundledModelDir)
 
     doLast {
-        bundledModelFiles.forEach { (name, sha256) ->
-            val url = "https://huggingface.co/$bundledModelRepo/resolve/main/$name"
-            downloadVerified(url, File(bundledModelDir, name), sha256)
+        if (bundleDefaultModel) {
+            bundledModelFiles.forEach { (name, sha256) ->
+                val url = "https://huggingface.co/$bundledModelRepo/resolve/main/$name"
+                downloadVerified(url, File(bundledModelDir, name), sha256)
+            }
+        }
+        if (bundleAutocorrectModel) {
+            bundledAutocorrectFiles.forEach { (name, sha256) ->
+                val url = "https://huggingface.co/$bundledAutocorrectRepo/resolve/main/$name"
+                downloadVerified(url, File(bundledAutocorrectDir, name), sha256)
+            }
         }
     }
 }
 
 tasks.named("preBuild") {
-    dependsOn(downloadSherpaOnnx)
-    if (bundleDefaultModel) {
+    dependsOn(downloadSherpaOnnx, downloadOrtHeaders)
+    if (bundleDefaultModel || bundleAutocorrectModel) {
         dependsOn(downloadBundledDefaultModel)
     }
+}
+
+tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake") }.configureEach {
+    dependsOn(downloadOrtHeaders)
 }
 
 val includeAllAbis = (findProperty("allAbis") as String?)?.toBooleanStrictOrNull() ?: false
@@ -95,6 +152,7 @@ val includeAllAbis = (findProperty("allAbis") as String?)?.toBooleanStrictOrNull
 android {
     namespace = "org.openwhisperflow.app"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "org.openwhisperflow.app"
@@ -107,6 +165,24 @@ android {
         buildConfigField("boolean", "BUNDLED_DEFAULT_MODEL", bundleDefaultModel.toString())
         buildConfigField("String", "BUNDLED_MODEL_ASSET_DIR", "\"models/cohere-nano-int4\"")
         buildConfigField("String", "DEFAULT_MODEL_REPO_ID", "\"$bundledModelRepo\"")
+        buildConfigField("boolean", "BUNDLED_AUTOCORRECT_MODEL", bundleAutocorrectModel.toString())
+        buildConfigField("String", "BUNDLED_AUTOCORRECT_ASSET_DIR", "\"models/quietchip-grammar-coedit-small-onnx\"")
+
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DORT_HEADERS_DIR=${ortHeadersDir.get().asFile.absolutePath}",
+                    "-DANDROID_STL=none",
+                )
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     val releaseStoreFilePath =

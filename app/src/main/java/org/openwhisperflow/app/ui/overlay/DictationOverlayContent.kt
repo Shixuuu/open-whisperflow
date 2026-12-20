@@ -31,6 +31,8 @@ fun DictationOverlayContent(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     animationTimeMsOverride: Long? = null,
+    onBeginEdit: () -> Unit = {},
+    onDraftChanged: (String) -> Unit = {},
 ) {
     DictationOverlayFrame(
         state = state,
@@ -39,6 +41,8 @@ fun DictationOverlayContent(
         onCancel = onCancel,
         modifier = modifier,
         animationTimeMsOverride = animationTimeMsOverride,
+        onBeginEdit = onBeginEdit,
+        onDraftChanged = onDraftChanged,
     )
 }
 
@@ -50,6 +54,8 @@ fun DictationOverlayContent(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     animationTimeMsOverride: Long? = null,
+    onBeginEdit: () -> Unit = {},
+    onDraftChanged: (String) -> Unit = {},
 ) {
     DictationOverlayFrame(
         state = state,
@@ -58,6 +64,8 @@ fun DictationOverlayContent(
         onCancel = onCancel,
         modifier = modifier,
         animationTimeMsOverride = animationTimeMsOverride,
+        onBeginEdit = onBeginEdit,
+        onDraftChanged = onDraftChanged,
     )
 }
 
@@ -69,15 +77,23 @@ internal fun DictationOverlayFrame(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     animationTimeMsOverride: Long? = null,
+    onBeginEdit: () -> Unit = {},
+    onDraftChanged: (String) -> Unit = {},
 ) {
     val session = state.session
-    val isSpeechActive = audioMeter?.isSpeechActive
-        ?: ((session as? DictationState.Listening)?.isSpeechActive == true)
-    val rmsNormalized = audioMeter?.rmsNormalized
-        ?: if (isSpeechActive) 0.72f else 0.08f
+    val isSpeechActive = !state.isEditing && (
+        audioMeter?.isSpeechActive
+            ?: ((session as? DictationState.Listening)?.isSpeechActive == true)
+        )
+    val rmsNormalized = if (state.isEditing) {
+        0.10f
+    } else {
+        audioMeter?.rmsNormalized ?: if (isSpeechActive) 0.72f else 0.08f
+    }
 
     val borderMode = when (session) {
         is DictationState.Listening -> if (isSpeechActive) WaveBorderMode.SPEAKING else WaveBorderMode.LISTENING
+        is DictationState.Editing -> WaveBorderMode.IDLE
         is DictationState.Armed -> WaveBorderMode.IDLE
         is DictationState.Finalizing, is DictationState.Injecting -> WaveBorderMode.FINALIZING
         is DictationState.Settling -> WaveBorderMode.SETTLING
@@ -87,8 +103,8 @@ internal fun DictationOverlayFrame(
     val scrimBrush = remember {
         Brush.verticalGradient(
             0f to OverlayPalette.BottomScrimTop,
-            0.38f to OverlayPalette.BottomScrimSoft,
-            0.72f to OverlayPalette.BottomScrimMid,
+            0.34f to OverlayPalette.BottomScrimSoft,
+            0.70f to OverlayPalette.BottomScrimMid,
             1f to OverlayPalette.BottomScrimBottom,
         )
     }
@@ -107,7 +123,7 @@ internal fun DictationOverlayFrame(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(0.28f)
+                .fillMaxHeight(if (state.isEditing) 0.34f else 0.28f)
                 .background(scrimBrush),
         )
 
@@ -136,6 +152,9 @@ internal fun DictationOverlayFrame(
                 state = state,
                 isReducedMotion = state.isReducedMotion,
                 animationTimeMsOverride = animationTimeMsOverride,
+                onBeginEdit = onBeginEdit,
+                onDraftChanged = onDraftChanged,
+                onSubmitEdit = onSend,
             )
 
             Spacer(modifier = Modifier.height(14.dp))

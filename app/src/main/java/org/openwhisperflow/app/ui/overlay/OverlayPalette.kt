@@ -9,14 +9,21 @@ internal object OverlayPalette {
     val WavePeakGlow = Color(0xFF60A5FA)
     val WaveShimmerTip = Color(0xFF93C5FD)
     val WaveIceHighlight = Color(0xFFDBEAFE)
+    val WaveCyanAccent = Color(0xFF38BDF8)
+    val WaveMoteCore = Color(0xFFEFF6FF)
+
+    val EditFieldFill = Color(0x730F172A)
+    val EditFieldBorder = Color(0x9960A5FA)
+    val EditFieldCursor = Color(0xFF93C5FD)
+    val EditHintText = Color(0xB8E2E8F0)
 
     val BottomScrimTop = Color.Transparent
-    val BottomScrimSoft = Color(0x470A0E1A)
-    val BottomScrimMid = Color(0x8F0A0E1A)
-    val BottomScrimBottom = Color(0xB80A0E1A)
+    val BottomScrimSoft = Color(0x520A0E1A)
+    val BottomScrimMid = Color(0x9E0A0E1A)
+    val BottomScrimBottom = Color(0xCC0A0E1A)
 
     val TextCommitted = Color(0xFFFFFFFF)
-    val TextLiveTail = Color(0xFFE2E8F0)
+    val TextLiveTail = Color(0xFFF1F5F9)
     val TextHint = Color(0xE0E2E8F0)
     val TextSettling = Color(0xFFF1F5F9)
     val TextError = Color(0xFFFCA5A5)

@@ -2,7 +2,6 @@ package org.openwhisperflow.app.ui.overlay
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,89 +32,78 @@ class DotWaveMathTest {
     }
 
     @Test
-    fun roundedRectInwardDistanceMatchesEdgesCornersAndInterior() {
-        val w = 400f
-        val h = 800f
-        val r = 40f
+    fun samplePerimeterPointWrapsSmoothlyAcrossBounds() {
+        val p0 = samplePerimeterPoint(0f, 0f, 0f, 400f, 800f, 32f)
+        val p1 = samplePerimeterPoint(1f, 0f, 0f, 400f, 800f, 32f)
+        val pNeg = samplePerimeterPoint(-0.25f, 0f, 0f, 400f, 800f, 32f)
+        val pPos = samplePerimeterPoint(0.75f, 0f, 0f, 400f, 800f, 32f)
 
-        assertEquals(0f, roundedRectInwardDistance(200f, 0f, w, h, r), 0.1f)
-        assertEquals(20f, roundedRectInwardDistance(200f, 20f, w, h, r), 0.1f)
-        assertEquals(20f, roundedRectInwardDistance(20f, 400f, w, h, r), 0.1f)
-        assertEquals(20f, roundedRectInwardDistance(380f, 400f, w, h, r), 0.1f)
-        assertEquals(20f, roundedRectInwardDistance(200f, 780f, w, h, r), 0.1f)
-        assertTrue(roundedRectInwardDistance(0f, 0f, w, h, r) < -10f)
-        assertTrue(roundedRectInwardDistance(200f, 400f, w, h, r) > 150f)
+        assertEquals(p0.x, p1.x, 0.1f)
+        assertEquals(p0.y, p1.y, 0.1f)
+        assertEquals(pNeg.x, pPos.x, 0.5f)
+        assertEquals(pNeg.y, pPos.y, 0.5f)
     }
 
     @Test
-    fun highAmplitudeExpandsWaveReachDensityAndAlpha() {
+    fun highAmplitudeExpandsWaveReachAndAuroraParticles() {
         val quietReach = computeWaveReachPx(
             baseDepthPx = 10f,
-            dynamicDepthPx = 30f,
+            dynamicDepthPx = 40f,
             waveHeight = 0.75f,
             amplitude = 0.14f,
         )
         val loudReach = computeWaveReachPx(
             baseDepthPx = 10f,
-            dynamicDepthPx = 30f,
+            dynamicDepthPx = 40f,
             waveHeight = 0.75f,
             amplitude = 0.92f,
         )
         assertTrue(loudReach > quietReach)
 
-        val quietEdge = computeAsciiCellSample(
-            inwardDistPx = 4f,
-            waveReachPx = quietReach,
-            waveHeight = 0.75f,
-            amplitude = 0.14f,
+        val seed = ParticleSeed(
+            baseU = 0.25f,
+            driftSpeed = 0.02f,
+            floatSpeed = 0.5f,
+            phaseOffset = 0.5f,
+            reachFactor = 0.8f,
+            sizeFactor = 1f,
+            lateralSway = 0.005f,
+            tintT = 0.5f,
         )
-        val loudEdge = computeAsciiCellSample(
-            inwardDistPx = 4f,
-            waveReachPx = loudReach,
-            waveHeight = 0.75f,
+        val quietMote = computeParticleSample(
+            seed = seed,
+            timeSec = 0f,
+            amplitude = 0.15f,
+            globalAlphaScale = 1f,
+            left = 0f,
+            top = 0f,
+            right = 400f,
+            bottom = 800f,
+            cornerRadius = 28f,
+            minInwardPx = 4f,
+            maxInwardPx = 48f,
+            baseCoreRadiusPx = 2f,
+        )
+        val loudMote = computeParticleSample(
+            seed = seed,
+            timeSec = 0f,
             amplitude = 0.92f,
-        )
-        val outsideWave = computeAsciiCellSample(
-            inwardDistPx = loudReach + 10f,
-            waveReachPx = loudReach,
-            waveHeight = 0.75f,
-            amplitude = 0.92f,
+            globalAlphaScale = 1f,
+            left = 0f,
+            top = 0f,
+            right = 400f,
+            bottom = 800f,
+            cornerRadius = 28f,
+            minInwardPx = 4f,
+            maxInwardPx = 48f,
+            baseCoreRadiusPx = 2f,
         )
 
-        assertNotNull(quietEdge)
-        assertNotNull(loudEdge)
-        assertNull(outsideWave)
-        assertTrue(loudEdge!!.alpha > quietEdge!!.alpha)
-        assertTrue(loudEdge.intensity > quietEdge.intensity)
-        assertTrue(
-            ASCII_DENSITY_RAMP.indexOf(loudEdge.glyph) >=
-                ASCII_DENSITY_RAMP.indexOf(quietEdge.glyph),
-        )
-    }
-
-    @Test
-    fun densityRampTapersMonotonicallyFromEdgeToCrest() {
-        assertEquals(ASCII_DENSITY_RAMP.first(), glyphForDensity(0f))
-        assertEquals(ASCII_DENSITY_RAMP.last(), glyphForDensity(1f))
-
-        val edgeSample = computeAsciiCellSample(
-            inwardDistPx = 1f,
-            waveReachPx = 40f,
-            waveHeight = 0.8f,
-            amplitude = 0.85f,
-        )!!
-        val innerSample = computeAsciiCellSample(
-            inwardDistPx = 34f,
-            waveReachPx = 40f,
-            waveHeight = 0.8f,
-            amplitude = 0.85f,
-        )!!
-
-        assertTrue(edgeSample.alpha > innerSample.alpha)
-        assertTrue(
-            ASCII_DENSITY_RAMP.indexOf(edgeSample.glyph) >
-                ASCII_DENSITY_RAMP.indexOf(innerSample.glyph),
-        )
+        assertNotNull(quietMote)
+        assertNotNull(loudMote)
+        assertTrue(loudMote!!.alpha > quietMote!!.alpha)
+        assertTrue(loudMote.coreRadiusPx > quietMote.coreRadiusPx)
+        assertTrue(loudMote.haloRadiusPx > loudMote.coreRadiusPx)
     }
 
     @Test
@@ -131,5 +119,13 @@ class DotWaveMathTest {
         val shifted = computeWaveHeight(u = 0.1f, phase = 0.45f)
         val base = computeWaveHeight(u = 0.1f, phase = 0.15f)
         assertTrue(kotlin.math.abs(shifted - base) > 0.05f)
+    }
+
+    @Test
+    fun auroraColorStaysWithinLuminousBlueSpectrum() {
+        val c1 = auroraColorAt(0.1f, 0.2f)
+        val c2 = auroraColorAt(0.6f, 0.2f)
+        assertTrue(c1.blue >= c1.red)
+        assertTrue(c2.blue >= c2.red)
     }
 }

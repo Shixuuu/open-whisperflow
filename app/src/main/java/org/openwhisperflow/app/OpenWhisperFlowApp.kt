@@ -6,13 +6,17 @@ import android.provider.Settings
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.openwhisperflow.app.asr.AudioCaptureController
 import org.openwhisperflow.app.asr.SherpaOnnxAsrEngine
+import org.openwhisperflow.app.autocorrect.AutocorrectModelCatalog
+import org.openwhisperflow.app.autocorrect.ContextualAutocorrectEngine
 import org.openwhisperflow.app.core.FloatRingBuffer
 import org.openwhisperflow.app.core.ModelRepository
 import org.openwhisperflow.app.core.TextInjector
@@ -54,6 +58,10 @@ class AppContainer(context: Context) {
     private val sharedRingBuffer = FloatRingBuffer()
     val asrEngine = SherpaOnnxAsrEngine()
     val audioCaptureController = AudioCaptureController(ringBuffer = sharedRingBuffer)
+    val autocorrectEngine = ContextualAutocorrectEngine(
+        activeSpec = AutocorrectModelCatalog.DEFAULT,
+    )
+    private var companionDownloadJob: Job? = null
 
     private val _keepPrewarmed = MutableStateFlow(prefs.getBoolean(KEY_KEEP_PREWARMED, true))
     val keepPrewarmed: StateFlow<Boolean> = _keepPrewarmed.asStateFlow()
@@ -67,6 +75,7 @@ class AppContainer(context: Context) {
         audioCapture = SherpaAudioCaptureAdapter(audioCaptureController),
         textInjector = textInjector,
         ringBuffer = sharedRingBuffer,
+        autocorrector = autocorrectEngine,
         isReducedMotion = { readReducedMotion(appContext) },
     )
 
@@ -80,6 +89,47 @@ class AppContainer(context: Context) {
                 if (_keepPrewarmed.value && activeId != null) {
                     dictationCoordinator.prewarmActiveModel(activeId)
                 }
+            }
+        }
+        appScope.launch(Dispatchers.IO) {
+            val dir = companionAutocorrectDir()
+            if (autocorrectEngine.isModelInstalled(dir)) {
+                autocorrectEngine.loadFromDirectory(dir)
+            }
+        }
+    }
+
+    fun ensureCompanionAutocorrectDownloaded() {
+        if (autocorrectEngine.isReady.value) return
+        if (companionDownloadJob?.isActive == true) return
+        companionDownloadJob = appScope.launch(Dispatchers.IO) {
+            runCatching {
+                val spec = AutocorrectModelCatalog.DEFAULT.modelSpec
+                val targetDir = companionAutocorrectDir()
+                if (!autocorrectEngine.isModelInstalled(targetDir)) {
+                    if (BuildConfig.BUNDLED_AUTOCORRECT_MODEL) {
+                        extractBundledAutocorrectAssets(spec.files.map { it.relativePath }, targetDir)
+                    } else {
+                        modelDownloader.download(spec, targetDir).collect()
+                    }
+                }
+                if (autocorrectEngine.isModelInstalled(targetDir)) {
+                    autocorrectEngine.loadFromDirectory(targetDir)
+                }
+            }
+        }
+    }
+
+    private fun companionAutocorrectDir(): File =
+        File(appContext.filesDir, "models/$COMPANION_AUTOCORRECT_DIR_NAME")
+
+    private fun extractBundledAutocorrectAssets(relativePaths: List<String>, targetDir: File) {
+        val assetRoot = BuildConfig.BUNDLED_AUTOCORRECT_ASSET_DIR.trimEnd('/')
+        for (relativePath in relativePaths) {
+            val outFile = File(targetDir, relativePath)
+            outFile.parentFile?.mkdirs()
+            appContext.assets.open("$assetRoot/$relativePath").use { input ->
+                outFile.outputStream().use { output -> input.copyTo(output) }
             }
         }
     }
@@ -112,6 +162,7 @@ class AppContainer(context: Context) {
     companion object {
         private const val PREFS_NAME = "open_whisperflow_prefs"
         private const val KEY_KEEP_PREWARMED = "keep_prewarmed"
+        const val COMPANION_AUTOCORRECT_DIR_NAME = "coedit-small-gec-int8"
     }
 }
 

@@ -453,4 +453,98 @@ class DictationReducerTest {
         assertEquals(listOf(DictationEffect.HideOverlay), machine.settleElapsed())
         assertEquals(DictationState.Idle, machine.state.session)
     }
+
+    @Test
+    fun beginEditStopsCaptureSuppressesSilenceAndPartialsThenManualSendInjectsDraft() {
+        var state = listeningState(startedAtMs = 1_000L)
+        state = DictationReducer.reduce(state, DictationEvent.SpeechActivity(true, 1_200L)).state
+        state = DictationReducer.reduce(state, DictationEvent.PartialTranscript("hello wrld", 1_500L)).state
+        state = DictationReducer.reduce(state, DictationEvent.SpeechActivity(false, 2_000L)).state
+
+        val enteredEdit = DictationReducer.reduce(state, DictationEvent.BeginEdit)
+        assertEquals(DictationState.Editing("hello wrld"), enteredEdit.state.session)
+        assertEquals(
+            listOf(DictationEffect.StopAudioCapture, DictationEffect.ResetAsrStream),
+            enteredEdit.effects,
+        )
+        state = enteredEdit.state
+
+        val afterSilence = DictationReducer.reduce(state, DictationEvent.SilenceTick(12_000L))
+        assertEquals(state, afterSilence.state)
+        assertTrue(afterSilence.effects.isEmpty())
+
+        val afterLatePartial = DictationReducer.reduce(state, DictationEvent.PartialTranscript("overwrite me", 12_100L))
+        assertEquals(state, afterLatePartial.state)
+        assertTrue(afterLatePartial.effects.isEmpty())
+
+        val afterDraftUpdate = DictationReducer.reduce(state, DictationEvent.UpdateDraft("  hello world!  "))
+        assertEquals(DictationState.Editing("  hello world!  "), afterDraftUpdate.state.session)
+        assertTrue(afterDraftUpdate.effects.isEmpty())
+
+        val uiState = OverlayUiState(session = afterDraftUpdate.state.session, engine = afterDraftUpdate.state.engine)
+        assertTrue(uiState.isEditing)
+        assertEquals("  hello world!  ", uiState.editableText)
+        assertTrue(uiState.canSend)
+
+        val sent = DictationReducer.reduce(afterDraftUpdate.state, DictationEvent.SendPressed)
+        assertEquals(DictationState.Injecting("hello world!"), sent.state.session)
+        assertEquals(listOf(DictationEffect.DeliverText("hello world!")), sent.effects)
+    }
+
+    @Test
+    fun editingCancelOrBlankSendDismissesWithoutInjecting() {
+        val editing = DictationMachineState(
+            engine = EngineState.Prewarmed(cohereId, EngineKind.OFFLINE_COHERE),
+            session = DictationState.Editing("temporary draft"),
+        )
+
+        val cancelled = DictationReducer.reduce(editing, DictationEvent.CancelPressed)
+        assertEquals(DictationState.Idle, cancelled.state.session)
+        assertEquals(
+            listOf(
+                DictationEffect.StopAudioCapture,
+                DictationEffect.ResetAsrStream,
+                DictationEffect.HideOverlay,
+            ),
+            cancelled.effects,
+        )
+
+        val cleared = DictationReducer.reduce(editing, DictationEvent.UpdateDraft("   "))
+        assertFalse(OverlayUiState(session = cleared.state.session).canSend)
+        val blankSent = DictationReducer.reduce(cleared.state, DictationEvent.SendPressed)
+        assertEquals(DictationState.Idle, blankSent.state.session)
+        assertEquals(
+            listOf(DictationEffect.ResetAsrStream, DictationEffect.HideOverlay),
+            blankSent.effects,
+        )
+    }
+
+    @Test
+    fun beginEditIgnoredOutsideListeningAndDuplicateTriggerIgnoredWhileEditing() {
+        val idleResult = DictationReducer.reduce(prewarmedState(), DictationEvent.BeginEdit)
+        assertEquals(prewarmedState(), idleResult.state)
+        assertTrue(idleResult.effects.isEmpty())
+
+        val editing = DictationMachineState(
+            engine = EngineState.Prewarmed(cohereId, EngineKind.OFFLINE_COHERE),
+            session = DictationState.Editing("draft"),
+        )
+        val triggerWhileEditing = DictationReducer.reduce(
+            editing,
+            DictationEvent.Triggered(TriggerSource.VOICE_ASSISTANT, 2_000L),
+        )
+        assertEquals(editing, triggerWhileEditing.state)
+        assertTrue(triggerWhileEditing.effects.isEmpty())
+
+        val updateOutsideEditing = DictationReducer.reduce(listeningState(), DictationEvent.UpdateDraft("nope"))
+        assertTrue(updateOutsideEditing.state.session is DictationState.Listening)
+        assertTrue(updateOutsideEditing.effects.isEmpty())
+
+        val engineFailWhileEditing = DictationReducer.reduce(
+            editing,
+            DictationEvent.EngineFailed(cohereId, "boom"),
+        )
+        assertEquals(DictationState.Editing("draft"), engineFailWhileEditing.state.session)
+        assertEquals(EngineState.Failed(cohereId, "boom"), engineFailWhileEditing.state.engine)
+    }
 }

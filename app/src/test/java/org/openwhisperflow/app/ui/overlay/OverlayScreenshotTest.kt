@@ -230,6 +230,24 @@ class OverlayScreenshotTest {
         )
     }
 
+    @Test
+    fun overlay_editing() {
+        val state = OverlayUiState(
+            session = DictationState.Editing(
+                draftText = "I'm heading to the coffee shop in about ten minutes — grabbing two oat lattes!",
+            ),
+            engine = prewarmed,
+            activeModelName = "Cohere Transcribe 2.0 Nano",
+        )
+        captureOverlay(
+            name = "overlay_editing",
+            state = state,
+            audioMeter = AudioMeter(rmsNormalized = 0.06f, isSpeechActive = false),
+            animationTimeMs = 4_200L,
+            darkBackground = false,
+        )
+    }
+
     private fun captureOverlay(
         name: String,
         state: OverlayUiState,

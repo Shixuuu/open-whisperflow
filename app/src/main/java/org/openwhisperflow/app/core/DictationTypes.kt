@@ -117,6 +117,10 @@ sealed interface DictationState {
         val isSpeechActive: Boolean = false,
     ) : DictationState
 
+    data class Editing(
+        val draftText: String,
+    ) : DictationState
+
     data class Finalizing(
         val transcript: StreamingTranscript,
         val reason: FlushReason,
@@ -144,6 +148,8 @@ data class OverlayUiState(
     val engine: EngineState = EngineState.Cold,
     val activeModelName: String? = null,
     val isReducedMotion: Boolean = false,
+    val isEditing: Boolean = session is DictationState.Editing,
+    val editableText: String = (session as? DictationState.Editing)?.draftText.orEmpty(),
 ) {
     val isVisible: Boolean
         get() = session !is DictationState.Idle
@@ -159,7 +165,11 @@ data class OverlayUiState(
         get() = (session as? DictationState.Listening)?.silence ?: SilenceCountdown()
 
     val canSend: Boolean
-        get() = session is DictationState.Listening && !session.transcript.isEmpty
+        get() = when (session) {
+            is DictationState.Listening -> !session.transcript.isEmpty
+            is DictationState.Editing -> session.draftText.isNotBlank()
+            else -> false
+        }
 
     val settlingMessage: String?
         get() = (session as? DictationState.Settling)?.message

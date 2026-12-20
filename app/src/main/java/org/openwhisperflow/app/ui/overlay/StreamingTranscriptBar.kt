@@ -3,32 +3,64 @@ package org.openwhisperflow.app.ui.overlay
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +78,9 @@ internal fun StreamingTranscriptBar(
     isReducedMotion: Boolean,
     animationTimeMsOverride: Long?,
     modifier: Modifier = Modifier,
+    onBeginEdit: () -> Unit = {},
+    onDraftChanged: (String) -> Unit = {},
+    onSubmitEdit: () -> Unit = {},
 ) {
     val shadow = remember {
         Shadow(
@@ -99,6 +134,16 @@ internal fun StreamingTranscriptBar(
         contentAlignment = Alignment.BottomStart,
     ) {
         when {
+            state.isEditing -> {
+                EditableTranscriptField(
+                    text = state.editableText,
+                    textStyle = committedStyle.copy(fontSize = 18.sp, lineHeight = 25.sp),
+                    onValueChange = onDraftChanged,
+                    onSubmit = onSubmitEdit,
+                    autoFocus = animationTimeMsOverride == null,
+                )
+            }
+
             session is DictationState.Settling && !session.message.isNullOrBlank() -> {
                 Text(
                     text = session.message,
@@ -122,13 +167,46 @@ internal fun StreamingTranscriptBar(
             }
 
             allTokens.isNotEmpty() -> {
-                TokenStreamFlow(
-                    tokens = allTokens,
-                    committedStyle = committedStyle,
-                    liveTailStyle = liveTailStyle,
-                    isReducedMotion = isReducedMotion,
-                    animationTimeMsOverride = animationTimeMsOverride,
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onBeginEdit,
+                        )
+                        .semantics { contentDescription = "Tap to edit transcript" },
+                ) {
+                    TokenStreamFlow(
+                        tokens = allTokens,
+                        committedStyle = committedStyle,
+                        liveTailStyle = liveTailStyle,
+                        isReducedMotion = isReducedMotion,
+                        animationTimeMsOverride = animationTimeMsOverride,
+                    )
+                    if (state.silence.shouldShowCue) {
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = null,
+                                tint = OverlayPalette.EditHintText,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Tap to edit",
+                                style = hintStyle.copy(
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    color = OverlayPalette.EditHintText,
+                                ),
+                            )
+                        }
+                    }
+                }
             }
 
             state.engine is EngineState.Failed -> {
@@ -161,6 +239,84 @@ internal fun StreamingTranscriptBar(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun EditableTranscriptField(
+    text: String,
+    textStyle: TextStyle,
+    onValueChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    autoFocus: Boolean,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var fieldValue by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = text,
+                selection = TextRange(text.length),
+            ),
+        )
+    }
+
+    LaunchedEffect(text) {
+        if (fieldValue.text != text) {
+            fieldValue = fieldValue.copy(
+                text = text,
+                selection = TextRange(text.length),
+            )
+        }
+    }
+
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
+    val fieldShape = RoundedCornerShape(16.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(fieldShape)
+            .background(OverlayPalette.EditFieldFill)
+            .border(BorderStroke(1.dp, OverlayPalette.EditFieldBorder), fieldShape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        BasicTextField(
+            value = fieldValue,
+            onValueChange = { updated ->
+                fieldValue = updated
+                if (updated.text != text) {
+                    onValueChange(updated.text)
+                }
+            },
+            textStyle = textStyle,
+            cursorBrush = SolidColor(OverlayPalette.EditFieldCursor),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+            maxLines = 5,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 32.dp, max = 140.dp)
+                .focusRequester(focusRequester)
+                .semantics { contentDescription = "Edit dictation text" },
+            decorationBox = { innerTextField ->
+                if (fieldValue.text.isEmpty()) {
+                    Text(
+                        text = "Type or edit message…",
+                        style = textStyle.copy(
+                            color = OverlayPalette.EditHintText,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                    )
+                }
+                innerTextField()
+            },
+        )
     }
 }
 

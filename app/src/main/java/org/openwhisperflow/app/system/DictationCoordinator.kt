@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.openwhisperflow.app.autocorrect.ContextualAutocorrectEngine
 import org.openwhisperflow.app.core.AudioMeter
 import org.openwhisperflow.app.core.DeliveryMode
 import org.openwhisperflow.app.core.DictationEffect
@@ -25,6 +26,7 @@ import org.openwhisperflow.app.core.MonotonicClock
 import org.openwhisperflow.app.core.OverlayBridge
 import org.openwhisperflow.app.core.OverlayUiState
 import org.openwhisperflow.app.core.TextInjector
+import org.openwhisperflow.app.core.TranscriptAutocorrector
 import org.openwhisperflow.app.core.TriggerSource
 
 class DictationCoordinator(
@@ -36,6 +38,7 @@ class DictationCoordinator(
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val silenceTickIntervalMs: Long = SILENCE_TICK_INTERVAL_MS,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + mainDispatcher),
+    private val autocorrector: TranscriptAutocorrector? = null,
     private val isReducedMotion: () -> Boolean = { false },
     private val onShowOverlay: () -> Unit = {},
     private val onHideOverlay: () -> Unit = {},
@@ -61,8 +64,13 @@ class DictationCoordinator(
     private var settleJob: Job? = null
     private var meterJob: Job? = null
     private var prewarmJob: Job? = null
+    private var liveAutocorrectJob: Job? = null
     private var captureActive: Boolean = false
     private var sessionActiveGeneration: Long = 0L
+    private var lastRawCommitted: String = ""
+    private var lastRawTail: String = ""
+    private var lastAutocorrectSourceCommitted: String = ""
+    private var lastCorrectedPrefix: Pair<String, String>? = null
 
     val currentState: DictationMachineState
         get() = stateMachine.state
@@ -125,6 +133,14 @@ class DictationCoordinator(
         onEvent(DictationEvent.SendPressed)
     }
 
+    override fun beginEditing() {
+        onEvent(DictationEvent.BeginEdit)
+    }
+
+    override fun updateDraft(text: String) {
+        onEvent(DictationEvent.UpdateDraft(text))
+    }
+
     fun cancelSession() {
         onEvent(DictationEvent.CancelPressed)
     }
@@ -148,13 +164,40 @@ class DictationCoordinator(
     }
 
     override fun onPartialTranscript(text: String, committedPrefix: String?) {
-        onEvent(
-            DictationEvent.PartialTranscript(
-                text = text,
-                nowMs = clock.nowMs(),
-                committedPrefix = committedPrefix,
-            ),
-        )
+        scope.launch(mainDispatcher) {
+            val nowMs = clock.nowMs()
+            if (committedPrefix == null) {
+                dispatchInternal(
+                    DictationEvent.PartialTranscript(
+                        text = text,
+                        nowMs = nowMs,
+                        committedPrefix = null,
+                    ),
+                )
+                return@launch
+            }
+            val rawCommitted = committedPrefix.trim()
+            val normalizedText = text.trim()
+            val tail = when {
+                rawCommitted.isEmpty() -> normalizedText
+                normalizedText == rawCommitted -> ""
+                normalizedText.startsWith("$rawCommitted ") -> normalizedText.removePrefix(rawCommitted).trimStart()
+                else -> normalizedText
+            }
+            lastRawCommitted = rawCommitted
+            lastRawTail = tail
+
+            val displayedCommitted = applyCachedAutocorrect(rawCommitted)
+            val displayedText = joinWords(displayedCommitted, tail)
+            dispatchInternal(
+                DictationEvent.PartialTranscript(
+                    text = displayedText,
+                    nowMs = nowMs,
+                    committedPrefix = displayedCommitted,
+                ),
+            )
+            maybeScheduleLiveAutocorrect(rawCommitted)
+        }
     }
 
     override fun onEngineReady(info: AsrReadyInfo) {
@@ -200,6 +243,7 @@ class DictationCoordinator(
     private fun startAudioCaptureImmediately() {
         settleJob?.cancel()
         settleJob = null
+        cancelLiveAutocorrect(clearSessionTracking = true)
         sessionActiveGeneration += 1L
         val generation = sessionActiveGeneration
         ringBuffer.clear()
@@ -264,11 +308,22 @@ class DictationCoordinator(
     private fun finalizeAsrStream() {
         val generation = sessionActiveGeneration
         stopSilenceTicker()
+        cancelLiveAutocorrect(clearSessionTracking = false)
         scope.launch(mainDispatcher) {
-            val finalText = try {
+            val rawFinal = try {
                 asrHost.finalizeStream()
             } catch (_: Throwable) {
                 (stateMachine.state.session as? DictationState.Finalizing)?.transcript?.rawText.orEmpty()
+            }
+            if (generation != sessionActiveGeneration) return@launch
+            val finalText = if (rawFinal.isNotBlank() && autocorrector?.isReady?.value == true) {
+                try {
+                    autocorrector.correct(rawFinal).ifBlank { rawFinal }
+                } catch (_: Throwable) {
+                    rawFinal
+                }
+            } else {
+                rawFinal
             }
             if (generation == sessionActiveGeneration) {
                 dispatchInternal(DictationEvent.FinalTranscriptReady(finalText))
@@ -303,9 +358,78 @@ class DictationCoordinator(
         sessionActiveGeneration += 1L
         ringBuffer.clear()
         stopSilenceTicker()
+        cancelLiveAutocorrect(clearSessionTracking = true)
         scope.launch(mainDispatcher) {
             asrHost.resetStream()
         }
+    }
+
+    private fun maybeScheduleLiveAutocorrect(rawCommitted: String) {
+        val corrector = autocorrector ?: return
+        if (!corrector.isReady.value) return
+        if (stateMachine.state.session !is DictationState.Listening) return
+        if (rawCommitted.isEmpty() || !hasClauseTerminator(rawCommitted)) return
+        if (rawCommitted == lastAutocorrectSourceCommitted) return
+
+        val generation = sessionActiveGeneration
+        lastAutocorrectSourceCommitted = rawCommitted
+        liveAutocorrectJob?.cancel()
+        liveAutocorrectJob = scope.launch(mainDispatcher) {
+            val corrected = try {
+                if (corrector is ContextualAutocorrectEngine) {
+                    corrector.correctStreaming(rawCommitted)
+                } else {
+                    corrector.correct(rawCommitted)
+                }
+            } catch (_: Throwable) {
+                rawCommitted
+            }.trim()
+
+            if (generation != sessionActiveGeneration) return@launch
+            if (stateMachine.state.session !is DictationState.Listening) return@launch
+            if (corrected.isEmpty() || corrected == rawCommitted) return@launch
+
+            lastCorrectedPrefix = rawCommitted to corrected
+            val updatedCommitted = applyCachedAutocorrect(lastRawCommitted)
+            val updatedText = joinWords(updatedCommitted, lastRawTail)
+            dispatchInternal(
+                DictationEvent.PartialTranscript(
+                    text = updatedText,
+                    nowMs = clock.nowMs(),
+                    committedPrefix = updatedCommitted,
+                ),
+            )
+        }
+    }
+
+    private fun cancelLiveAutocorrect(clearSessionTracking: Boolean) {
+        liveAutocorrectJob?.cancel()
+        liveAutocorrectJob = null
+        (autocorrector as? ContextualAutocorrectEngine)?.cancelPending()
+        if (clearSessionTracking) {
+            lastRawCommitted = ""
+            lastRawTail = ""
+            lastAutocorrectSourceCommitted = ""
+            lastCorrectedPrefix = null
+        }
+    }
+
+    private fun applyCachedAutocorrect(rawCommitted: String): String {
+        val (src, dst) = lastCorrectedPrefix ?: return rawCommitted
+        return when {
+            rawCommitted == src -> dst
+            rawCommitted.startsWith("$src ") -> dst + rawCommitted.removePrefix(src)
+            else -> rawCommitted
+        }
+    }
+
+    private fun hasClauseTerminator(text: String): Boolean =
+        text.any { it == '.' || it == '?' || it == '!' || it == ';' || it == '\n' }
+
+    private fun joinWords(first: String, second: String): String = when {
+        first.isEmpty() -> second
+        second.isEmpty() -> first
+        else -> "$first $second"
     }
 
     private fun startSilenceTicker() {
@@ -356,11 +480,14 @@ class DictationCoordinator(
     }
 
     private fun publishUiState() {
+        val session = stateMachine.state.session
         _uiState.value = OverlayUiState(
-            session = stateMachine.state.session,
+            session = session,
             engine = stateMachine.state.engine,
             activeModelName = activeModelName,
             isReducedMotion = isReducedMotion(),
+            isEditing = session is DictationState.Editing,
+            editableText = (session as? DictationState.Editing)?.draftText.orEmpty(),
         )
     }
 

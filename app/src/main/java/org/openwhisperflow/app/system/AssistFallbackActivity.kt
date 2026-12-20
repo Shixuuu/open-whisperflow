@@ -32,6 +32,10 @@ class AssistFallbackActivity : ComponentActivity() {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
         )
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED,
+        )
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -51,10 +55,28 @@ class AssistFallbackActivity : ComponentActivity() {
                 audioMeter = audioMeter,
                 onSend = coordinator::sendNow,
                 onCancel = coordinator::cancelSession,
+                onBeginEdit = coordinator::beginEditing,
+                onDraftChanged = coordinator::updateDraft,
             )
         }
 
         coordinator.startSession(source)
+
+        lifecycleScope.launch {
+            coordinator.uiState
+                .map { it.isEditing }
+                .distinctUntilChanged()
+                .collect { isEditing ->
+                    window.setSoftInputMode(
+                        WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                            if (isEditing) {
+                                WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                            } else {
+                                WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
+                            },
+                    )
+                }
+        }
 
         lifecycleScope.launch {
             coordinator.uiState

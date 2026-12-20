@@ -24,6 +24,7 @@ import org.openwhisperflow.app.core.ModelId
 import org.openwhisperflow.app.core.MonotonicClock
 import org.openwhisperflow.app.core.SETTLE_DISMISS_DELAY_MS
 import org.openwhisperflow.app.core.TextInjector
+import org.openwhisperflow.app.core.TranscriptAutocorrector
 import org.openwhisperflow.app.core.TriggerSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -130,11 +131,26 @@ class DictationCoordinatorTest {
         }
     }
 
+    private class FakeAutocorrector(
+        ready: Boolean = true,
+        private val transform: (String) -> String = { it },
+    ) : TranscriptAutocorrector {
+        val readyFlow = MutableStateFlow(ready)
+        override val isReady: StateFlow<Boolean> = readyFlow
+        val calls = mutableListOf<String>()
+
+        override suspend fun correct(text: String): String {
+            calls.add(text)
+            return transform(text)
+        }
+    }
+
     private fun TestScope.createCoordinator(
         host: FakeAsrSessionHost,
         capture: FakeAudioCaptureSource,
         injector: FakeTextInjector,
         ringBuffer: FloatRingBuffer = FloatRingBuffer(),
+        autocorrector: TranscriptAutocorrector? = null,
         onShow: () -> Unit = {},
         onHide: () -> Unit = {},
     ): DictationCoordinator {
@@ -148,6 +164,7 @@ class DictationCoordinatorTest {
             clock = clock,
             mainDispatcher = dispatcher,
             scope = backgroundScope,
+            autocorrector = autocorrector,
             onShowOverlay = onShow,
             onHideOverlay = onHide,
         )
@@ -312,5 +329,175 @@ class DictationCoordinatorTest {
         assertTrue(injector.delivered.isEmpty())
         assertTrue(coordinator.currentState.session is DictationState.Idle)
         assertEquals(1, hidden)
+    }
+
+    @Test
+    fun beginEditingStopsCaptureSuppressesAutoSendUpdatesDraftAndSendsEditedText() = runTest {
+        val host = FakeAsrSessionHost().apply { finalText = "Stale ASR text" }
+        val capture = FakeAudioCaptureSource()
+        val injector = FakeTextInjector()
+        val coordinator = createCoordinator(host, capture, injector)
+
+        coordinator.prewarmActiveModel()
+        runCurrent()
+        coordinator.startSession(TriggerSource.VOICE_ASSISTANT)
+        runCurrent()
+
+        host.emitPartial("Initial transcrpt")
+        runCurrent()
+        assertFalse(coordinator.uiState.value.isEditing)
+
+        coordinator.beginEditing()
+        runCurrent()
+
+        assertFalse(capture.isStarted)
+        assertEquals(1, capture.stopCount)
+        assertEquals(1, host.resetCalls)
+        assertTrue(coordinator.currentState.session is DictationState.Editing)
+        assertTrue(coordinator.uiState.value.isEditing)
+        assertEquals("Initial transcrpt", coordinator.uiState.value.editableText)
+
+        advanceTimeBy(10_000L)
+        host.emitPartial("Late ASR overwrite")
+        runCurrent()
+
+        assertTrue(coordinator.currentState.session is DictationState.Editing)
+        assertEquals("Initial transcrpt", coordinator.uiState.value.editableText)
+        assertTrue(injector.delivered.isEmpty())
+
+        coordinator.updateDraft("Corrected transcript!")
+        runCurrent()
+        assertEquals("Corrected transcript!", coordinator.uiState.value.editableText)
+        assertTrue(coordinator.uiState.value.canSend)
+
+        coordinator.sendNow()
+        runCurrent()
+
+        assertEquals(0, host.finalizeCalls)
+        assertEquals(listOf("Corrected transcript!"), injector.delivered)
+        assertTrue(coordinator.currentState.session is DictationState.Settling)
+
+        advanceTimeBy(SETTLE_DISMISS_DELAY_MS)
+        runCurrent()
+        assertTrue(coordinator.currentState.session is DictationState.Idle)
+        assertFalse(coordinator.uiState.value.isEditing)
+    }
+
+    @Test
+    fun cancelWhileEditingDiscardsDraftWithoutInjecting() = runTest {
+        val host = FakeAsrSessionHost()
+        val capture = FakeAudioCaptureSource()
+        val injector = FakeTextInjector()
+        var hidden = 0
+        val coordinator = createCoordinator(host, capture, injector, onHide = { hidden += 1 })
+
+        coordinator.prewarmActiveModel()
+        runCurrent()
+        coordinator.startSession(TriggerSource.VOICE_ASSISTANT)
+        runCurrent()
+        host.emitPartial("Draft to discard")
+        runCurrent()
+
+        coordinator.beginEditing()
+        runCurrent()
+        coordinator.updateDraft("Edited draft to discard")
+        runCurrent()
+
+        coordinator.cancelSession()
+        runCurrent()
+
+        assertFalse(capture.isStarted)
+        assertEquals(0, host.finalizeCalls)
+        assertTrue(injector.delivered.isEmpty())
+        assertTrue(coordinator.currentState.session is DictationState.Idle)
+        assertFalse(coordinator.uiState.value.isEditing)
+        assertEquals("", coordinator.uiState.value.editableText)
+        assertEquals(1, hidden)
+    }
+
+    @Test
+    fun liveStreamingClauseAutocorrectUpdatesCommittedTranscriptAndPreservesPrefix() = runTest {
+        val host = FakeAsrSessionHost()
+        val capture = FakeAudioCaptureSource()
+        val injector = FakeTextInjector()
+        val corrector = FakeAutocorrector(ready = true) { input ->
+            input.replace("he go to school.", "He goes to school.")
+        }
+        val coordinator = createCoordinator(host, capture, injector, autocorrector = corrector)
+
+        coordinator.prewarmActiveModel()
+        runCurrent()
+        coordinator.startSession(TriggerSource.VOICE_ASSISTANT)
+        runCurrent()
+
+        host.emitPartial("he go to school", committedPrefix = "he go to")
+        runCurrent()
+        assertTrue(corrector.calls.isEmpty())
+
+        host.emitPartial("he go to school. then", committedPrefix = "he go to school.")
+        runCurrent()
+        assertEquals(listOf("he go to school."), corrector.calls)
+        assertEquals("He goes to school.", coordinator.uiState.value.transcript.committedText)
+        assertEquals("then", coordinator.uiState.value.transcript.liveTailText)
+
+        host.emitPartial("he go to school. then I leave", committedPrefix = "he go to school.")
+        runCurrent()
+        assertEquals(listOf("he go to school."), corrector.calls)
+        assertEquals("He goes to school.", coordinator.uiState.value.transcript.committedText)
+        assertEquals("then I leave", coordinator.uiState.value.transcript.liveTailText)
+    }
+
+    @Test
+    fun finalSendAppliesAutocorrectBeforeInjection() = runTest {
+        val host = FakeAsrSessionHost().apply { finalText = "she dont like rain." }
+        val capture = FakeAudioCaptureSource()
+        val injector = FakeTextInjector()
+        val corrector = FakeAutocorrector(ready = true) { "She doesn't like rain." }
+        val coordinator = createCoordinator(host, capture, injector, autocorrector = corrector)
+
+        coordinator.prewarmActiveModel()
+        runCurrent()
+        coordinator.startSession(TriggerSource.VOICE_ASSISTANT)
+        runCurrent()
+
+        host.emitPartial("she dont like rain")
+        runCurrent()
+
+        coordinator.sendNow()
+        runCurrent()
+
+        assertEquals(1, host.finalizeCalls)
+        assertEquals(listOf("she dont like rain."), corrector.calls)
+        assertEquals(listOf("She doesn't like rain."), injector.delivered)
+        assertTrue(coordinator.currentState.session is DictationState.Settling)
+    }
+
+    @Test
+    fun editingManualSendBypassesAutocorrectAndPreservesUserEditsVerbatim() = runTest {
+        val host = FakeAsrSessionHost().apply { finalText = "ignored asr" }
+        val capture = FakeAudioCaptureSource()
+        val injector = FakeTextInjector()
+        val corrector = FakeAutocorrector(ready = true) { "SHOULD NOT OVERWRITE" }
+        val coordinator = createCoordinator(host, capture, injector, autocorrector = corrector)
+
+        coordinator.prewarmActiveModel()
+        runCurrent()
+        coordinator.startSession(TriggerSource.VOICE_ASSISTANT)
+        runCurrent()
+
+        host.emitPartial("initial words")
+        runCurrent()
+
+        coordinator.beginEditing()
+        runCurrent()
+        coordinator.updateDraft("my exact manual phrasing")
+        runCurrent()
+
+        coordinator.sendNow()
+        runCurrent()
+
+        assertEquals(0, host.finalizeCalls)
+        assertTrue(corrector.calls.isEmpty())
+        assertEquals(listOf("my exact manual phrasing"), injector.delivered)
     }
 }

@@ -15,6 +15,8 @@ sealed interface DictationEvent {
     ) : DictationEvent
     data class SpeechActivity(val active: Boolean, val nowMs: Long) : DictationEvent
     data class SilenceTick(val nowMs: Long) : DictationEvent
+    data object BeginEdit : DictationEvent
+    data class UpdateDraft(val text: String) : DictationEvent
     data object SendPressed : DictationEvent
     data object CancelPressed : DictationEvent
     data object SystemDismissed : DictationEvent
@@ -59,6 +61,8 @@ object DictationReducer {
         is DictationEvent.PartialTranscript -> handlePartialTranscript(current, event)
         is DictationEvent.SpeechActivity -> handleSpeechActivity(current, event)
         is DictationEvent.SilenceTick -> handleSilenceTick(current, event)
+        DictationEvent.BeginEdit -> handleBeginEdit(current)
+        is DictationEvent.UpdateDraft -> handleUpdateDraft(current, event)
         DictationEvent.SendPressed -> handleSendPressed(current)
         DictationEvent.CancelPressed,
         DictationEvent.SystemDismissed,
@@ -333,35 +337,83 @@ object DictationReducer {
         }
     }
 
-    private fun handleSendPressed(current: DictationMachineState): ReduceResult {
+    private fun handleBeginEdit(current: DictationMachineState): ReduceResult {
         val session = current.session as? DictationState.Listening ?: return ReduceResult(current, emptyList())
-        if (session.transcript.isEmpty && !session.silence.armed && !session.isSpeechActive) {
-            return ReduceResult(
-                state = current.copy(session = DictationState.Idle),
-                effects = listOf(
-                    DictationEffect.StopAudioCapture,
-                    DictationEffect.ResetAsrStream,
-                    DictationEffect.HideOverlay,
-                ),
-            )
-        }
         return ReduceResult(
             state = current.copy(
-                session = DictationState.Finalizing(
-                    transcript = session.transcript,
-                    reason = FlushReason.USER_SEND,
-                ),
+                session = DictationState.Editing(draftText = session.transcript.rawText),
             ),
             effects = listOf(
                 DictationEffect.StopAudioCapture,
-                DictationEffect.FinalizeAsrStream,
+                DictationEffect.ResetAsrStream,
             ),
         )
+    }
+
+    private fun handleUpdateDraft(
+        current: DictationMachineState,
+        event: DictationEvent.UpdateDraft,
+    ): ReduceResult {
+        val session = current.session as? DictationState.Editing ?: return ReduceResult(current, emptyList())
+        if (session.draftText == event.text) {
+            return ReduceResult(current, emptyList())
+        }
+        return ReduceResult(
+            state = current.copy(session = session.copy(draftText = event.text)),
+            effects = emptyList(),
+        )
+    }
+
+    private fun handleSendPressed(current: DictationMachineState): ReduceResult = when (val session = current.session) {
+        is DictationState.Listening -> {
+            if (session.transcript.isEmpty && !session.silence.armed && !session.isSpeechActive) {
+                ReduceResult(
+                    state = current.copy(session = DictationState.Idle),
+                    effects = listOf(
+                        DictationEffect.StopAudioCapture,
+                        DictationEffect.ResetAsrStream,
+                        DictationEffect.HideOverlay,
+                    ),
+                )
+            } else {
+                ReduceResult(
+                    state = current.copy(
+                        session = DictationState.Finalizing(
+                            transcript = session.transcript,
+                            reason = FlushReason.USER_SEND,
+                        ),
+                    ),
+                    effects = listOf(
+                        DictationEffect.StopAudioCapture,
+                        DictationEffect.FinalizeAsrStream,
+                    ),
+                )
+            }
+        }
+        is DictationState.Editing -> {
+            val trimmed = session.draftText.trim()
+            if (trimmed.isEmpty()) {
+                ReduceResult(
+                    state = current.copy(session = DictationState.Idle),
+                    effects = listOf(
+                        DictationEffect.ResetAsrStream,
+                        DictationEffect.HideOverlay,
+                    ),
+                )
+            } else {
+                ReduceResult(
+                    state = current.copy(session = DictationState.Injecting(text = trimmed)),
+                    effects = listOf(DictationEffect.DeliverText(trimmed)),
+                )
+            }
+        }
+        else -> ReduceResult(current, emptyList())
     }
 
     private fun handleCancel(current: DictationMachineState): ReduceResult = when (current.session) {
         is DictationState.Armed,
         is DictationState.Listening,
+        is DictationState.Editing,
         is DictationState.Finalizing,
         -> ReduceResult(
             state = current.copy(session = DictationState.Idle),
@@ -468,6 +520,12 @@ class DictationStateMachine(
 
     fun silenceTick(): List<DictationEffect> =
         dispatch(DictationEvent.SilenceTick(clock.nowMs()))
+
+    fun beginEdit(): List<DictationEffect> =
+        dispatch(DictationEvent.BeginEdit)
+
+    fun updateDraft(text: String): List<DictationEffect> =
+        dispatch(DictationEvent.UpdateDraft(text))
 
     fun deliveryFinished(mode: DeliveryMode, message: String? = null): List<DictationEffect> =
         dispatch(DictationEvent.DeliveryFinished(mode, message, clock.nowMs()))

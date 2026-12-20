@@ -35,11 +35,19 @@ interface TextInjector {
     suspend fun deliver(text: String): DeliveryResult
 }
 
+interface TranscriptAutocorrector {
+    val isReady: StateFlow<Boolean>
+
+    suspend fun correct(text: String): String
+}
+
 interface OverlayBridge {
     val uiState: StateFlow<OverlayUiState>
     val audioMeter: StateFlow<AudioMeter>
 
     fun onEvent(event: DictationEvent)
+    fun beginEditing() {}
+    fun updateDraft(text: String) {}
     fun show()
     fun hide()
 }

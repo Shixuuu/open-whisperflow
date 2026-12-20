@@ -213,6 +213,9 @@ class MainViewModel(
     }
 
     fun downloadModel(modelId: ModelId) {
+        if (modelId == modelRepository.recommendedModel?.id || modelId.value == DEFAULT_COHERE_MODEL_ID) {
+            appContainer.ensureCompanionAutocorrectDownloaded()
+        }
         if (downloadJobs[modelId]?.isActive == true) return
         val job = viewModelScope.launch {
             modelRepository.download(modelId)
@@ -239,6 +242,9 @@ class MainViewModel(
         viewModelScope.launch {
             runCatching {
                 modelRepository.setActiveModel(modelId)
+                if (modelId == modelRepository.recommendedModel?.id || modelId.value == DEFAULT_COHERE_MODEL_ID) {
+                    appContainer.ensureCompanionAutocorrectDownloaded()
+                }
                 if (appContainer.keepPrewarmed.value) {
                     appContainer.dictationCoordinator.prewarmActiveModel()
                 }
@@ -521,6 +527,7 @@ class MainViewModel(
 
     companion object {
         private const val SEARCH_DEBOUNCE_MS = 400L
+        private const val DEFAULT_COHERE_MODEL_ID = "cohere-nano-int4"
 
         fun factory(context: Context): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
