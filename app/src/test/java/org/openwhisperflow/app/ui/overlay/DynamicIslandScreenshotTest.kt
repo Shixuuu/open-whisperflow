@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -263,13 +264,44 @@ class DynamicIslandScreenshotTest {
                     audioMeter = audioMeter,
                     onSend = {},
                     onCancel = {},
-                    modifier = Modifier.padding(top = 34.dp),
                     animationTimeMsOverride = animationTimeMs,
+                )
+                SimulatedCameraPunchHole(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 11.dp),
                 )
             }
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+}
+
+@Composable
+private fun SimulatedCameraPunchHole(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF040507))
+            .border(1.dp, Color(0xFF2B2F36), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF0D111A))
+                .border(0.5.dp, Color(0xFF1F2735), CircleShape),
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = (-2.5).dp, y = (-2.5).dp)
+                .size(3.5.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF3A4E73).copy(alpha = 0.72f)),
+        )
     }
 }
 
@@ -304,13 +336,6 @@ private fun IslandMockMessagingBackground(dark: Boolean) {
                 fontWeight = FontWeight.SemiBold,
                 color = primaryText,
                 modifier = Modifier.align(Alignment.CenterStart),
-            )
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black)
-                    .align(Alignment.Center),
             )
             Row(
                 modifier = Modifier.align(Alignment.CenterEnd),

@@ -18,21 +18,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -59,6 +55,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -75,6 +72,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -88,6 +86,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
@@ -139,6 +138,31 @@ fun DynamicIslandOverlayContent(
         else -> "Listening"
     }
 
+    val rawCutoutTop = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
+    val cutoutHeight = if (rawCutoutTop > 0.dp) {
+        rawCutoutTop.coerceIn(AstryxTokens.CutoutMinHeight, AstryxTokens.CutoutMaxHeight)
+    } else {
+        AstryxTokens.CutoutDefaultHeight
+    }
+
+    val entryProgress = remember(state.isReducedMotion, animationTimeMsOverride) {
+        Animatable(if (state.isReducedMotion || animationTimeMsOverride != null) 1f else 0f)
+    }
+    LaunchedEffect(state.isReducedMotion, animationTimeMsOverride) {
+        if (animationTimeMsOverride != null) return@LaunchedEffect
+        if (state.isReducedMotion) {
+            entryProgress.snapTo(1f)
+        } else if (entryProgress.value < 1f) {
+            entryProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = AstryxTokens.EnterDurationMs,
+                    easing = AstryxTokens.StandardEasing,
+                ),
+            )
+        }
+    }
+
     val morphSpec = if (state.isReducedMotion || animationTimeMsOverride != null) {
         snap<androidx.compose.ui.unit.IntSize>()
     } else {
@@ -156,11 +180,6 @@ fun DynamicIslandOverlayContent(
     ) {
         Box(
             modifier = Modifier
-                .windowInsetsPadding(
-                    WindowInsets.statusBars
-                        .union(WindowInsets.displayCutout)
-                        .only(WindowInsetsSides.Top),
-                )
                 .padding(
                     top = AstryxTokens.OuterTopMargin,
                     start = AstryxTokens.OuterHorizontalPadding,
@@ -168,6 +187,13 @@ fun DynamicIslandOverlayContent(
                 )
                 .widthIn(max = AstryxTokens.MaxPillWidth)
                 .fillMaxWidth()
+                .graphicsLayer {
+                    val p = entryProgress.value
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                    scaleX = 0.42f + 0.58f * p
+                    scaleY = 0.34f + 0.66f * p
+                    alpha = (p * 1.4f).coerceIn(0f, 1f)
+                }
                 .shadow(
                     elevation = 16.dp,
                     shape = AstryxTokens.ExpandedPillShape,
@@ -176,7 +202,20 @@ fun DynamicIslandOverlayContent(
                     spotColor = Color.Black.copy(alpha = 0.65f),
                 )
                 .clip(AstryxTokens.ExpandedPillShape)
-                .background(AstryxTokens.PillCore)
+                .drawBehind {
+                    val totalHeight = size.height.coerceAtLeast(1f)
+                    val pureBlackEnd = (cutoutHeight.toPx() / totalHeight).coerceIn(0f, 1f)
+                    val blendEnd = ((cutoutHeight + AstryxTokens.CutoutBlendDistance).toPx() / totalHeight)
+                        .coerceIn(pureBlackEnd, 1f)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to AstryxTokens.CutoutBlack,
+                            pureBlackEnd to AstryxTokens.CutoutBlack,
+                            blendEnd to AstryxTokens.PillCore,
+                            1f to AstryxTokens.PillCore,
+                        ),
+                    )
+                }
                 .border(
                     BorderStroke(AstryxTokens.BorderWidth, AstryxTokens.HairlineBorder),
                     AstryxTokens.ExpandedPillShape,
@@ -187,15 +226,15 @@ fun DynamicIslandOverlayContent(
                     onClick = {},
                 )
                 .animateContentSize(animationSpec = morphSpec)
-                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 10.dp),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                IslandHeaderStrip(
+                IslandCutoutHeaderBar(
                     label = statusLabel,
-                    showEditHint = showEditHint,
+                    cutoutHeight = cutoutHeight,
                     isEditing = state.isEditing,
                     isBusy = isBusy,
                     isSpeechActive = isSpeechActive,
@@ -218,6 +257,7 @@ fun DynamicIslandOverlayContent(
                     canSend = state.canSend,
                     isBusy = isBusy,
                     isSettling = isSettling,
+                    showEditHint = showEditHint,
                     silence = state.silence,
                     onSend = onSend,
                     onCancel = onCancel,
@@ -229,9 +269,9 @@ fun DynamicIslandOverlayContent(
 }
 
 @Composable
-private fun IslandHeaderStrip(
+private fun IslandCutoutHeaderBar(
     label: String,
-    showEditHint: Boolean,
+    cutoutHeight: Dp,
     isEditing: Boolean,
     isBusy: Boolean,
     isSpeechActive: Boolean,
@@ -242,13 +282,13 @@ private fun IslandHeaderStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 20.dp),
+            .height(cutoutHeight)
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
         ) {
             when {
                 isBusy -> {
@@ -265,7 +305,7 @@ private fun IslandHeaderStrip(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = null,
                         tint = AstryxTokens.AccentBlueSoft,
-                        modifier = Modifier.size(13.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
 
@@ -278,29 +318,28 @@ private fun IslandHeaderStrip(
                     )
                 }
             }
+        }
 
+        Spacer(modifier = Modifier.width(AstryxTokens.CutoutCenterZoneWidth))
+
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
             Text(
                 text = label,
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 color = if (isSpeechActive || isBusy || isEditing) {
                     AstryxTokens.PrimaryText
                 } else {
                     AstryxTokens.SecondaryText
                 },
-            )
-        }
-
-        if (showEditHint) {
-            Text(
-                text = "Tap text to edit",
-                fontFamily = FontFamily.SansSerif,
-                fontWeight = FontWeight.Normal,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                color = AstryxTokens.SecondaryText,
             )
         }
     }
@@ -691,28 +730,45 @@ private fun IslandControlRow(
     canSend: Boolean,
     isBusy: Boolean,
     isSettling: Boolean,
+    showEditHint: Boolean,
     silence: SilenceCountdown,
     onSend: () -> Unit,
     onCancel: () -> Unit,
     animationTimeMsOverride: Long?,
 ) {
-    Row(
+    Box(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        IslandCancelButton(onClick = onCancel)
+        Box(modifier = Modifier.align(Alignment.CenterStart)) {
+            IslandCancelButton(onClick = onCancel)
+        }
 
-        if (!isSettling) {
-            IslandSendPill(
-                canSend = canSend,
-                isBusy = isBusy,
-                silence = silence,
-                onClick = onSend,
-                animationTimeMsOverride = animationTimeMsOverride,
+        if (showEditHint) {
+            Text(
+                text = "Tap text to edit",
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                maxLines = 1,
+                softWrap = false,
+                color = AstryxTokens.SecondaryText,
+                modifier = Modifier.align(Alignment.Center),
             )
-        } else {
-            Spacer(modifier = Modifier.size(36.dp))
+        }
+
+        Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+            if (!isSettling) {
+                IslandSendPill(
+                    canSend = canSend,
+                    isBusy = isBusy,
+                    silence = silence,
+                    onClick = onSend,
+                    animationTimeMsOverride = animationTimeMsOverride,
+                )
+            } else {
+                Spacer(modifier = Modifier.size(36.dp))
+            }
         }
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 internal object AstryxTokens {
+    val CutoutBlack = Color(0xFF000000)
     val PillCore = Color(0xFF0F0F0F)
     val ElevatedSurface = Color(0xFF191919)
     val PressedSurface = Color(0xFF242424)
@@ -36,7 +37,12 @@ internal object AstryxTokens {
 
     val MaxPillWidth = 380.dp
     val OuterHorizontalPadding = 12.dp
-    val OuterTopMargin = 8.dp
+    val OuterTopMargin = 6.dp
+    val CutoutDefaultHeight = 34.dp
+    val CutoutMinHeight = 30.dp
+    val CutoutMaxHeight = 44.dp
+    val CutoutCenterZoneWidth = 48.dp
+    val CutoutBlendDistance = 24.dp
     val BorderWidth = 1.dp
 
     val StandardEasing = CubicBezierEasing(0.24f, 1f, 0.4f, 1f)
