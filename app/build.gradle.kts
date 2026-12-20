@@ -44,7 +44,7 @@ fun downloadVerified(url: String, target: File, expectedSha256: String) {
 
 val sherpaOnnxVersion = "2.0.4-cohere2"
 val sherpaOnnxAarUrl =
-    "https://github.com/Shixuuu/whisperflow-android/releases/download/v0.1.0/sherpa-onnx-$sherpaOnnxVersion.aar"
+    "https://github.com/Shixuuu/open-whisperflow/releases/download/v0.1.0/sherpa-onnx-$sherpaOnnxVersion.aar"
 val sherpaOnnxSha256 = "b2f9c30dc0633fab7f2109b9709ee2749bfc51a83311abbde3381ee2fdfc0f6a"
 val sherpaOnnxAarFile = layout.projectDirectory.file("libs/sherpa-onnx-$sherpaOnnxVersion.aar").asFile
 
